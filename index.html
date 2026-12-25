@@ -1,0 +1,3093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Aujunpeak Pro — iOS Floating Overlay Menu</title>
+    <style>
+        :root {
+            --accent: #cc80ff;
+            --bg-main: #0b0e15;
+            --bg-dark: #06090e;
+            --divider: #1a1d24;
+            --row-bg: #191b20;
+            --control-bg: #192028;
+            --warning: #ffa61a;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #07090e;
+            color: #f0f2f7;
+            -webkit-text-size-adjust: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Subtle dark grid backdrop */
+        .backdrop-grid {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(circle at 50% 45%, rgba(28, 34, 52, 0.5) 0%, rgba(7, 9, 14, 0.96) 75%),
+                linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 100% 100%, 26px 26px, 26px 26px;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Chamfered diagonal corners matching menu.mm UIBezierPath */
+        .chamfer-16 {
+            -webkit-clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+            clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+        }
+        .chamfer-10 {
+            -webkit-clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .chamfer-6 {
+            -webkit-clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+            clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+        }
+
+        /* Main Menu Wrapper: Exact 425x340px */
+        #menuWrapper {
+            position: relative;
+            width: 425px;
+            height: 340px;
+            flex-shrink: 0;
+            transform-origin: center center;
+            z-index: 100;
+            filter: drop-shadow(0 18px 38px rgba(0, 0, 0, 0.78));
+            will-change: transform, opacity;
+        }
+
+        /* Pure CSS Responsive Scaling Fallback (for zero-JS iOS Files Quick Look) */
+        @media (max-width: 444px) { #menuWrapper { transform: scale(0.92); } }
+        @media (max-width: 410px) { #menuWrapper { transform: scale(0.86); } }
+        @media (max-width: 380px) { #menuWrapper { transform: scale(0.80); } }
+        @media (max-width: 350px) { #menuWrapper { transform: scale(0.73); } }
+        @media (max-height: 359px) { #menuWrapper { transform: scale(0.88); } }
+        @media (max-height: 320px) { #menuWrapper { transform: scale(0.78); } }
+
+        #menuContainer {
+            width: 425px;
+            height: 340px;
+            background: var(--bg-main);
+            display: flex;
+            position: relative;
+        }
+
+        /* Hidden radio inputs for Pure CSS tab switching */
+        .tab-radio {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+            width: 0;
+            height: 0;
+        }
+
+        /* Scrollbars */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .content-scroll {
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+        }
+        .content-scroll::-webkit-scrollbar { width: 3px; }
+        .content-scroll::-webkit-scrollbar-track { background: transparent; }
+        .content-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.16);
+            border-radius: 3px;
+        }
+
+        /* Left Sidebar (86px) */
+        #sidebarScroll {
+            width: 86px;
+            height: 340px;
+            background: var(--bg-main);
+            overflow-y: auto;
+            flex-shrink: 0;
+            padding: 6px 0;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-y;
+        }
+
+        .sidebar-divider {
+            width: 1px;
+            height: 340px;
+            background: var(--divider);
+            flex-shrink: 0;
+        }
+
+        .tab-item {
+            display: block;
+            width: 84px;
+            height: 60px;
+            padding: 0 6px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            position: relative;
+        }
+        .tab-item:last-child { margin-bottom: 0; }
+
+        .tab-bg {
+            width: 72px;
+            height: 60px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            background: transparent;
+            transition: background-color 0.25s ease;
+        }
+
+        .tab-accent-bar {
+            position: absolute;
+            right: 0;
+            top: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--accent);
+            opacity: 0;
+            transform: translateX(4px);
+            transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .tab-icon {
+            width: 20px;
+            height: 20px;
+            color: rgba(255, 255, 255, 0.7);
+            transition: color 0.25s ease;
+            margin-bottom: 3px;
+        }
+        .tab-label {
+            font-size: 11.5px;
+            font-weight: 400;
+            color: rgba(255, 255, 255, 0.7);
+            transition: color 0.25s ease;
+            text-align: center;
+            line-height: 1.2;
+        }
+
+        /* Pure CSS Active Tab Highlighting */
+        #tab-0:checked ~ #sidebarScroll label[for="tab-0"] .tab-bg,
+        #tab-1:checked ~ #sidebarScroll label[for="tab-1"] .tab-bg,
+        #tab-2:checked ~ #sidebarScroll label[for="tab-2"] .tab-bg,
+        #tab-3:checked ~ #sidebarScroll label[for="tab-3"] .tab-bg,
+        #tab-4:checked ~ #sidebarScroll label[for="tab-4"] .tab-bg,
+        #tab-5:checked ~ #sidebarScroll label[for="tab-5"] .tab-bg,
+        #tab-6:checked ~ #sidebarScroll label[for="tab-6"] .tab-bg {
+            background: var(--bg-dark);
+            -webkit-clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+
+        #tab-0:checked ~ #sidebarScroll label[for="tab-0"] .tab-accent-bar,
+        #tab-1:checked ~ #sidebarScroll label[for="tab-1"] .tab-accent-bar,
+        #tab-2:checked ~ #sidebarScroll label[for="tab-2"] .tab-accent-bar,
+        #tab-3:checked ~ #sidebarScroll label[for="tab-3"] .tab-accent-bar,
+        #tab-4:checked ~ #sidebarScroll label[for="tab-4"] .tab-accent-bar,
+        #tab-5:checked ~ #sidebarScroll label[for="tab-5"] .tab-accent-bar,
+        #tab-6:checked ~ #sidebarScroll label[for="tab-6"] .tab-accent-bar {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        #tab-0:checked ~ #sidebarScroll label[for="tab-0"] .tab-icon,
+        #tab-0:checked ~ #sidebarScroll label[for="tab-0"] .tab-label,
+        #tab-1:checked ~ #sidebarScroll label[for="tab-1"] .tab-icon,
+        #tab-1:checked ~ #sidebarScroll label[for="tab-1"] .tab-label,
+        #tab-2:checked ~ #sidebarScroll label[for="tab-2"] .tab-icon,
+        #tab-2:checked ~ #sidebarScroll label[for="tab-2"] .tab-label,
+        #tab-3:checked ~ #sidebarScroll label[for="tab-3"] .tab-icon,
+        #tab-3:checked ~ #sidebarScroll label[for="tab-3"] .tab-label,
+        #tab-4:checked ~ #sidebarScroll label[for="tab-4"] .tab-icon,
+        #tab-4:checked ~ #sidebarScroll label[for="tab-4"] .tab-label,
+        #tab-5:checked ~ #sidebarScroll label[for="tab-5"] .tab-icon,
+        #tab-5:checked ~ #sidebarScroll label[for="tab-5"] .tab-label,
+        #tab-6:checked ~ #sidebarScroll label[for="tab-6"] .tab-icon,
+        #tab-6:checked ~ #sidebarScroll label[for="tab-6"] .tab-label {
+            color: #ffffff;
+        }
+
+        /* Right Content Area (338px) */
+        #contentView {
+            width: 338px;
+            height: 340px;
+            background: var(--bg-main);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        /* Draggable Top Header */
+        #contentHeader {
+            margin: 14px;
+            height: 40px;
+            background: var(--bg-dark);
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            cursor: grab;
+            flex-shrink: 0;
+            touch-action: none;
+        }
+        #contentHeader:active { cursor: grabbing; }
+
+        .header-item {
+            display: none;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+        }
+
+        #tab-0:checked ~ #contentView #contentHeader .header-tab-0,
+        #tab-1:checked ~ #contentView #contentHeader .header-tab-1,
+        #tab-2:checked ~ #contentView #contentHeader .header-tab-2,
+        #tab-3:checked ~ #contentView #contentHeader .header-tab-3,
+        #tab-4:checked ~ #contentView #contentHeader .header-tab-4,
+        #tab-5:checked ~ #contentView #contentHeader .header-tab-5,
+        #tab-6:checked ~ #contentView #contentHeader .header-tab-6 {
+            display: flex;
+        }
+
+        .header-icon {
+            width: 18px;
+            height: 18px;
+            color: var(--accent);
+            flex-shrink: 0;
+        }
+        .header-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--accent);
+            margin-left: 6px;
+            white-space: nowrap;
+            letter-spacing: 0.01em;
+        }
+        .header-divider {
+            width: 1px;
+            height: 16px;
+            background: var(--divider);
+            margin: 0 8px;
+            flex-shrink: 0;
+        }
+        .header-desc-wrap {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+            height: 40px;
+            display: flex;
+            align-items: center;
+        }
+        .header-desc {
+            font-size: 12.5px;
+            font-weight: 400;
+            color: rgba(255, 255, 255, 0.7);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Tab Panels */
+        .tab-panel {
+            display: none;
+            flex: 1;
+            overflow-y: auto;
+            padding-bottom: 14px;
+        }
+
+        #tab-0:checked ~ #contentView .panel-0,
+        #tab-1:checked ~ #contentView .panel-1,
+        #tab-2:checked ~ #contentView .panel-2,
+        #tab-3:checked ~ #contentView .panel-3,
+        #tab-4:checked ~ #contentView .panel-4,
+        #tab-5:checked ~ #contentView .panel-5,
+        #tab-6:checked ~ #contentView .panel-6 {
+            display: block;
+        }
+
+        /* Native Checkbox Toggle Row (Works with & without JS) */
+        .toggle-row {
+            margin: 0 12px 8px 12px;
+            height: 42px;
+            background: var(--row-bg);
+            border-radius: 9px;
+            border: 0.6px solid rgba(255, 255, 255, 0.035);
+            display: flex;
+            align-items: center;
+            padding: 0 11px 0 12px;
+            cursor: pointer;
+            position: relative;
+            transition: background-color 0.15s ease;
+        }
+        .toggle-row:active { background: #20232a; }
+
+        .toggle-input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .toggle-label {
+            flex: 1;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #f0f2f7;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .toggle-track {
+            width: 38px;
+            height: 20px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.25);
+            position: relative;
+            transition: background-color 0.2s ease-out;
+            flex-shrink: 0;
+        }
+
+        .toggle-knob {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #ffffff;
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.2s ease-out;
+        }
+
+        .toggle-input:checked ~ .toggle-track {
+            background: var(--accent);
+        }
+        .toggle-input:checked ~ .toggle-track .toggle-knob {
+            transform: translateX(18px);
+        }
+
+        /* Section Divider */
+        .section-divider {
+            margin: 14px 14px 15px 14px;
+            height: 1px;
+            background: var(--divider);
+        }
+
+        /* Native Select ComboBox (Works natively on iOS & Desktop) */
+        .combo-group { margin: 0 14px 15px 14px; }
+        .combo-title {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 5px;
+            height: 20px;
+            line-height: 20px;
+        }
+        .combo-wrap {
+            position: relative;
+            height: 34px;
+            background: var(--control-bg);
+            display: flex;
+            align-items: center;
+        }
+        .combo-select {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 13px;
+            padding: 0 32px 0 10px;
+            cursor: pointer;
+            z-index: 2;
+        }
+        .combo-select.has-warn {
+            padding-left: 33px;
+        }
+        .combo-select option {
+            background: #192028;
+            color: #f0f2f7;
+        }
+        .combo-arrow {
+            position: absolute;
+            right: 10px;
+            width: 16px;
+            height: 16px;
+            color: var(--accent);
+            pointer-events: none;
+            z-index: 1;
+        }
+        .warn-btn {
+            position: absolute;
+            left: 10px;
+            width: 17px;
+            height: 17px;
+            color: var(--warning);
+            cursor: help;
+            z-index: 3;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            border: none;
+            padding: 0;
+        }
+        .warn-btn.hidden {
+            display: none;
+        }
+
+        /* Native Range Slider */
+        .slider-group { margin: 0 14px 12px 14px; }
+        .slider-label {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.7);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .slider-val {
+            color: var(--accent);
+            font-weight: 500;
+        }
+        .range-input {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 4px;
+            border-radius: 2px;
+            background: #262626;
+            outline: none;
+            margin: 10px 0;
+            cursor: pointer;
+        }
+        .range-input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--bg-main);
+            border: 5px solid var(--accent);
+            cursor: pointer;
+        }
+        .range-input::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--bg-main);
+            border: 5px solid var(--accent);
+            cursor: pointer;
+        }
+
+        /* Action Button */
+        .action-btn {
+            width: calc(100% - 28px);
+            margin: 0 14px 8px 14px;
+            height: 34px;
+            background: var(--control-bg);
+            border: none;
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            cursor: pointer;
+            position: relative;
+            text-align: left;
+            transition: transform 0.15s cubic-bezier(0.3, 1.5, 0.5, 1);
+        }
+        .action-btn:active { transform: scale(0.95); }
+        .action-icon {
+            width: 17px;
+            height: 17px;
+            color: var(--accent);
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+        .action-text {
+            flex: 1;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.8);
+        }
+        .success-badge {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #33b24c;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            opacity: 0;
+            transform: scale(0.5);
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+        }
+        .success-badge.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .check-svg { width: 12px; height: 12px; }
+
+        /* Warning Tooltip */
+        #warningTooltip {
+            position: fixed;
+            z-index: 99999;
+            background: var(--warning);
+            color: #000000;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 4px 10px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            white-space: nowrap;
+        }
+        #warningTooltip.show { opacity: 1; }
+
+        /* Account / Version Info Text */
+        .info-text {
+            padding: 0 14px;
+            font-size: 13.5px;
+            line-height: 1.55;
+            color: rgba(255, 255, 255, 0.72);
+        }
+        .accent-text {
+            color: var(--accent);
+            font-weight: 500;
+        }
+    /* ==== AUJUNPEAK PRO ADDITIONS ==== */
+    /* ============================================================
+       AUJUNPEAK PRO ADDITIONS — every original rule above is untouched.
+       New: login gate, effects pack, new tabs, status bar, toasts,
+       minimize/lock, radar, live status, config slots, keybinds.
+       ============================================================ */
+
+    /* ---------- Backdrop: accent glow + particle canvas ---------- */
+    #menuGlow {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: 640px;
+        height: 540px;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle, var(--accent) 0%, transparent 62%);
+        opacity: 0.07;
+        pointer-events: none;
+        z-index: 1;
+        transition: opacity 0.4s ease;
+    }
+    body:not(.fx-glow) #menuGlow { opacity: 0; }
+    #particleCanvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+
+    /* ---------- Menu UI wrapper (sidebar + content) ---------- */
+    #menuUI { position: absolute; inset: 0; display: flex; }
+    #menuUI.reveal { animation: menuReveal 0.5s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+    #menuUI.reveal #sidebarScroll .tab-item { animation: itemIn 0.45s cubic-bezier(0.2, 0.8, 0.25, 1) both; animation-delay: calc(var(--i, 0) * 42ms); }
+    #menuUI.reveal #contentHeader { animation: itemIn 0.5s 0.22s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+    #sidebarScroll .tab-item:nth-child(1) { --i: 0; }
+    #sidebarScroll .tab-item:nth-child(2) { --i: 1; }
+    #sidebarScroll .tab-item:nth-child(3) { --i: 2; }
+    #sidebarScroll .tab-item:nth-child(4) { --i: 3; }
+    #sidebarScroll .tab-item:nth-child(5) { --i: 4; }
+    #sidebarScroll .tab-item:nth-child(6) { --i: 5; }
+    #sidebarScroll .tab-item:nth-child(7) { --i: 6; }
+    #sidebarScroll .tab-item:nth-child(8) { --i: 7; }
+    #sidebarScroll .tab-item:nth-child(9) { --i: 8; }
+    #sidebarScroll .tab-item:nth-child(10) { --i: 9; }
+    @keyframes menuReveal { from { opacity: 0; transform: scale(0.95); filter: blur(5px); } to { opacity: 1; transform: none; filter: none; } }
+    @keyframes itemIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+
+    /* ---------- Tab switching animations ---------- */
+    #tab-0:checked ~ #contentView .panel-0,
+    #tab-1:checked ~ #contentView .panel-1,
+    #tab-2:checked ~ #contentView .panel-2,
+    #tab-3:checked ~ #contentView .panel-3,
+    #tab-4:checked ~ #contentView .panel-4,
+    #tab-5:checked ~ #contentView .panel-5,
+    #tab-6:checked ~ #contentView .panel-6,
+    #tab-7:checked ~ #contentView .panel-7,
+    #tab-8:checked ~ #contentView .panel-8,
+    #tab-9:checked ~ #contentView .panel-9 { animation: panelIn 0.26s ease both; }
+    #tab-0:checked ~ #contentView #contentHeader .header-tab-0,
+    #tab-1:checked ~ #contentView #contentHeader .header-tab-1,
+    #tab-2:checked ~ #contentView #contentHeader .header-tab-2,
+    #tab-3:checked ~ #contentView #contentHeader .header-tab-3,
+    #tab-4:checked ~ #contentView #contentHeader .header-tab-4,
+    #tab-5:checked ~ #contentView #contentHeader .header-tab-5,
+    #tab-6:checked ~ #contentView #contentHeader .header-tab-6,
+    #tab-7:checked ~ #contentView #contentHeader .header-tab-7,
+    #tab-8:checked ~ #contentView #contentHeader .header-tab-8,
+    #tab-9:checked ~ #contentView #contentHeader .header-tab-9 { animation: headerIn 0.22s ease both; }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(7px); } }
+    @keyframes headerIn { from { opacity: 0; transform: translateX(-8px); } }
+
+    /* ---------- New tabs (7/8/9): sidebar highlight ---------- */
+    #tab-7:checked ~ #sidebarScroll label[for="tab-7"] .tab-bg,
+    #tab-8:checked ~ #sidebarScroll label[for="tab-8"] .tab-bg,
+    #tab-9:checked ~ #sidebarScroll label[for="tab-9"] .tab-bg {
+        background: var(--bg-dark);
+        -webkit-clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+    #tab-7:checked ~ #sidebarScroll label[for="tab-7"] .tab-accent-bar,
+    #tab-8:checked ~ #sidebarScroll label[for="tab-8"] .tab-accent-bar,
+    #tab-9:checked ~ #sidebarScroll label[for="tab-9"] .tab-accent-bar { opacity: 1; transform: translateX(0); }
+    #tab-7:checked ~ #sidebarScroll label[for="tab-7"] .tab-icon,
+    #tab-7:checked ~ #sidebarScroll label[for="tab-7"] .tab-label,
+    #tab-8:checked ~ #sidebarScroll label[for="tab-8"] .tab-icon,
+    #tab-8:checked ~ #sidebarScroll label[for="tab-8"] .tab-label,
+    #tab-9:checked ~ #sidebarScroll label[for="tab-9"] .tab-icon,
+    #tab-9:checked ~ #sidebarScroll label[for="tab-9"] .tab-label { color: #ffffff; }
+
+    /* ---------- New tabs: header + panel display ---------- */
+    #tab-7:checked ~ #contentView #contentHeader .header-tab-7,
+    #tab-8:checked ~ #contentView #contentHeader .header-tab-8,
+    #tab-9:checked ~ #contentView #contentHeader .header-tab-9 { display: flex; }
+    #tab-7:checked ~ #contentView .panel-7,
+    #tab-8:checked ~ #contentView .panel-8,
+    #tab-9:checked ~ #contentView .panel-9 { display: block; }
+
+    /* ---------- Icon sizing safety (all SVGs fill their boxes) ---------- */
+    .tab-icon svg, .header-icon svg, .combo-arrow svg, .action-icon svg, .warn-btn svg { width: 100%; height: 100%; display: block; }
+
+    /* ---------- Hover + glow effects (FX pack, toggleable) ---------- */
+    .toggle-row:hover { background: #1e2129; }
+    .combo-wrap { transition: background-color 0.2s ease; }
+    .combo-wrap:hover { background: #1e2630; }
+    .action-btn { transition: background-color 0.2s ease, transform 0.15s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.25s ease; }
+    .action-btn:hover { background: #1f2731; }
+    .tab-item:hover .tab-icon, .tab-item:hover .tab-label { color: rgba(255, 255, 255, 0.92); }
+    .tab-bg { overflow: hidden; }
+    body.fx-glow .toggle-input:checked ~ .toggle-track { box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 55%, transparent); }
+    body.fx-glow .toggle-input:checked ~ .toggle-track .toggle-knob { box-shadow: 0 0 6px rgba(255, 255, 255, 0.5); }
+    body.fx-glow .action-btn:hover { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 28%, transparent); }
+    body.fx-glow .range-input::-webkit-slider-thumb { box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
+    body.fx-glow .range-input::-moz-range-thumb { box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
+    body.fx-glow .header-title { text-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent); }
+    body.fx-glow .login-brand { filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent) 30%, transparent)); }
+
+    /* ---------- Ripple ---------- */
+    .ripple {
+        position: absolute;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.16);
+        transform: scale(0);
+        animation: rippleAnim 0.55s ease-out forwards;
+        pointer-events: none;
+    }
+    @keyframes rippleAnim { to { transform: scale(2.6); opacity: 0; } }
+
+    /* ---------- Bottom status bar ---------- */
+    #statusBar {
+        height: 20px;
+        flex-shrink: 0;
+        background: var(--bg-dark);
+        border-top: 1px solid var(--divider);
+        display: flex;
+        align-items: center;
+        padding: 0 22px 0 12px;
+        font-size: 9.5px;
+        letter-spacing: 0.05em;
+        color: rgba(255, 255, 255, 0.45);
+        gap: 8px;
+    }
+    .sb-dot { width: 6px; height: 6px; border-radius: 50%; background: #33b24c; box-shadow: 0 0 6px #33b24c; animation: dotPulse 2s ease-in-out infinite; flex-shrink: 0; }
+    @keyframes dotPulse { 50% { opacity: 0.4; } }
+    .sb-brand { color: rgba(255, 255, 255, 0.3); }
+    .sb-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+    .sb-val { color: var(--accent); font-weight: 600; }
+
+    /* ---------- Header action buttons (minimize / lock) ---------- */
+    .hdr-actions { position: absolute; top: 21px; right: 16px; height: 26px; display: flex; align-items: center; gap: 2px; z-index: 6; }
+    .hdr-btn {
+        width: 26px;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: transparent;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        color: rgba(255, 255, 255, 0.38);
+        transition: color 0.2s ease, background-color 0.2s ease;
+    }
+    .hdr-btn:hover { color: var(--accent); background: rgba(255, 255, 255, 0.06); }
+    .hdr-btn svg { width: 14px; height: 14px; display: block; }
+    .hdr-btn .ico-max { display: none; }
+    #menuWrapper.minimized .hdr-btn .ico-min { display: none; }
+    #menuWrapper.minimized .hdr-btn .ico-max { display: block; }
+    .header-desc-wrap { padding-right: 52px; }
+
+    /* ---------- Minimize (collapse to header bar) ---------- */
+    #menuWrapper, #menuContainer { transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1), height 0.35s cubic-bezier(0.4, 0, 0.2, 1); }
+    #menuWrapper.minimized, #menuWrapper.minimized #menuContainer { width: 338px; height: 68px; }
+    #menuWrapper.minimized #sidebarScroll,
+    #menuWrapper.minimized .sidebar-divider,
+    #menuWrapper.minimized .tab-panel,
+    #menuWrapper.minimized #statusBar,
+    #menuWrapper.minimized #toastContainer { display: none !important; }
+
+    /* ---------- Toast notifications ---------- */
+    #toastContainer { position: absolute; left: 12px; right: 12px; bottom: 28px; z-index: 300; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    .toast {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(6, 9, 14, 0.95);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 8px 11px;
+        font-size: 11.5px;
+        color: rgba(255, 255, 255, 0.88);
+        animation: toastIn 0.32s cubic-bezier(0.25, 1.4, 0.45, 1) both;
+    }
+    .toast.out { animation: toastOut 0.25s ease forwards; }
+    .toast svg { width: 14px; height: 14px; flex-shrink: 0; display: block; }
+    .toast.success svg { color: #4dd964; }
+    .toast.error svg { color: #ff5c5c; }
+    .toast.info svg { color: var(--accent); }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+    @keyframes toastOut { to { opacity: 0; transform: translateY(6px); } }
+
+    /* ---------- Login gate (premium redesign) ---------- */
+    #loginScreen { position: absolute; inset: 0; z-index: 40; background: radial-gradient(circle at 50% 42%, #10131c 0%, var(--bg-main) 55%, #05070b 100%); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    #loginScreen::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 34%, var(--accent) 0%, transparent 60%);
+        opacity: 0.09;
+        pointer-events: none;
+    }
+    #loginScreen::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+        background-size: 26px 26px;
+        pointer-events: none;
+    }
+    /* --- animated background: aurora orbs + twinkling stars + vignette --- */
+    .lg-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+    .lg-orb { position: absolute; border-radius: 50%; filter: blur(24px); opacity: 0.5; }
+    .lg-orb.o1 { width: 160px; height: 160px; left: -46px; top: -36px; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%); animation: orbFloat1 9s ease-in-out infinite; }
+    .lg-orb.o2 { width: 180px; height: 180px; right: -56px; bottom: -48px; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 38%, #3b2f8f), transparent 70%); animation: orbFloat2 11s ease-in-out infinite; }
+    .lg-orb.o3 { width: 135px; height: 135px; right: 8%; top: -40px; background: radial-gradient(circle, rgba(61, 213, 251, 0.4), transparent 70%); animation: orbFloat1 13s ease-in-out infinite reverse; }
+    @keyframes orbFloat1 { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(26px, 20px) scale(1.14); } }
+    @keyframes orbFloat2 { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-24px, -18px) scale(1.1); } }
+    .lg-stars i {
+        position: absolute; width: 3px; height: 3px; border-radius: 50%;
+        background: rgba(255, 255, 255, 0.7); box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+        opacity: 0; animation: starTw 3.8s ease-in-out infinite;
+    }
+    @keyframes starTw { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 0.95; transform: scale(1); } }
+    .lg-vig { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(0, 0, 0, 0.55) 100%); }
+    /* --- inner column + HUD corner brackets --- */
+    .login-inner { width: 252px; display: flex; flex-direction: column; align-items: center; position: relative; z-index: 2; animation: loginIn 0.55s cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+    .login-inner.shake { animation: shakeX 0.45s ease; }
+    @keyframes loginIn { from { opacity: 0; transform: translateY(16px); } }
+    @keyframes shakeX {
+        0%, 100% { transform: translateX(0); }
+        12% { transform: translateX(-9px); }
+        25% { transform: translateX(8px); }
+        38% { transform: translateX(-6px); }
+        52% { transform: translateX(5px); }
+        68% { transform: translateX(-3px); }
+        84% { transform: translateX(2px); }
+    }
+    .lg-hud { position: absolute; width: 15px; height: 15px; pointer-events: none; opacity: 0.55; animation: hudPulse 3s ease-in-out infinite; }
+    .lg-hud.tl { top: -17px; left: -19px; border-top: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); border-left: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); }
+    .lg-hud.tr { top: -17px; right: -19px; border-top: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); border-right: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); animation-delay: 0.4s; }
+    .lg-hud.bl { bottom: -17px; left: -19px; border-bottom: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); border-left: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); animation-delay: 0.8s; }
+    .lg-hud.br { bottom: -17px; right: -19px; border-bottom: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); border-right: 1.5px solid color-mix(in srgb, var(--accent) 85%, transparent); animation-delay: 1.2s; }
+    @keyframes hudPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
+    /* --- logo emblem: halo + spinning dashed ring + orbiting satellite --- */
+    .login-logo-wrap { position: relative; width: 70px; height: 70px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+    .lg-halo { position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 32%, transparent) 0%, transparent 66%); animation: haloPulse 2.8s ease-in-out infinite; }
+    @keyframes haloPulse { 0%, 100% { transform: scale(1); opacity: 0.8; } 50% { transform: scale(1.16); opacity: 1; } }
+    .lg-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--accent) 62%, transparent); animation: ringSpin 14s linear infinite; }
+    .lg-ring::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.09); }
+    @keyframes ringSpin { to { transform: rotate(360deg); } }
+    .lg-orbit { position: absolute; inset: -3px; border-radius: 50%; animation: ringSpin 5s linear infinite; }
+    .lg-orbit i { position: absolute; top: 50%; left: -2.5px; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px var(--accent), 0 0 3px #fff; }
+    .login-logo { width: 42px; height: 42px; color: var(--accent); animation: logoPulse 2.6s ease-in-out infinite; position: relative; z-index: 1; }
+    .login-logo svg { width: 100%; height: 100%; display: block; }
+    body.fx-glow .login-logo { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 55%, transparent)); }
+    body.fx-glow .lg-ring { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 35%, transparent)); }
+    @keyframes logoPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+    /* --- brand shimmer --- */
+    .login-brand {
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: 0.24em;
+        text-indent: 0.24em;
+        background: linear-gradient(100deg, rgba(255, 255, 255, 0.55) 0%, #ffffff 16%, rgba(255, 255, 255, 0.55) 34%, #ffffff 52%, color-mix(in srgb, var(--accent) 45%, #ffffff) 68%, #ffffff 82%, rgba(255, 255, 255, 0.55) 100%);
+        background-size: 220% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: brandShimmer 4.6s linear infinite;
+    }
+    @keyframes brandShimmer { 0% { background-position: 200% 0; } 100% { background-position: -20% 0; } }
+    .login-sub {
+        display: flex; align-items: center;
+        font-size: 8.5px; letter-spacing: 0.24em; text-indent: 0.24em;
+        color: rgba(255, 255, 255, 0.58);
+        margin: 7px 0 16px; padding: 4px 11px;
+        border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+        background: color-mix(in srgb, var(--accent) 9%, transparent);
+        box-shadow: inset 0 0 12px color-mix(in srgb, var(--accent) 8%, transparent);
+    }
+    /* --- password field --- */
+    .login-field {
+        width: 100%;
+        height: 42px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 45%), var(--control-bg);
+        display: flex;
+        align-items: center;
+        padding: 0 10px;
+        margin-bottom: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        position: relative;
+        transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .login-field::before {
+        content: '';
+        position: absolute;
+        left: 0; top: 10px; bottom: 10px;
+        width: 2px;
+        background: var(--accent);
+        opacity: 0;
+        box-shadow: 0 0 8px var(--accent);
+        transition: opacity 0.25s ease, top 0.25s ease, bottom 0.25s ease;
+    }
+    .login-field:focus-within::before { opacity: 1; top: 6px; bottom: 6px; }
+    .login-field:focus-within {
+        border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), 0 0 20px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+    .login-field.error { border-color: #ff4d4d; box-shadow: 0 0 14px rgba(255, 77, 77, 0.4); animation: fieldErr 0.5s ease; }
+    @keyframes fieldErr { 0%, 100% { box-shadow: 0 0 14px rgba(255, 77, 77, 0.4); } 50% { box-shadow: 0 0 24px rgba(255, 77, 77, 0.65); } }
+    .login-ico { width: 16px; height: 16px; margin-right: 9px; flex-shrink: 0; color: rgba(255, 255, 255, 0.4); transition: color 0.25s ease, transform 0.25s ease; }
+    .login-ico svg { width: 100%; height: 100%; display: block; }
+    .login-field:focus-within .login-ico { color: var(--accent); transform: translateY(-1px); }
+    .login-field input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #f0f2f7; font-size: 13.5px; letter-spacing: 0.14em; }
+    .login-field input::placeholder { color: rgba(255, 255, 255, 0.3); letter-spacing: 0.02em; }
+    #loginEye { background: none; border: none; padding: 4px; cursor: pointer; color: rgba(255, 255, 255, 0.4); display: flex; transition: color 0.2s ease, transform 0.2s ease; }
+    #loginEye:hover { color: var(--accent); transform: scale(1.1); }
+    #loginEye:active { transform: scale(0.92); }
+    #loginEye svg { width: 16px; height: 16px; display: block; }
+    /* --- UNLOCK button: gradient + shine sweep + animated padlock icon --- */
+    .login-btn {
+        width: 100%;
+        height: 42px;
+        border: none;
+        cursor: pointer;
+        background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 80%, #ffffff) 0%, var(--accent) 46%, color-mix(in srgb, var(--accent) 74%, #6e3bff) 100%);
+        color: #0b0712;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: 0.2em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 5px 18px color-mix(in srgb, var(--accent) 36%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        transition: filter 0.2s ease, transform 0.16s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.25s ease, opacity 0.2s ease;
+    }
+    .login-btn::before {
+        content: '';
+        position: absolute;
+        top: 0; bottom: 0; left: -75%;
+        width: 45%;
+        background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+        transform: skewX(-18deg);
+        animation: btnShine 3.4s ease-in-out infinite;
+        pointer-events: none;
+    }
+    @keyframes btnShine { 0%, 58% { left: -75%; } 88%, 100% { left: 140%; } }
+    .login-btn:hover {
+        filter: brightness(1.12);
+        transform: translateY(-1px);
+        box-shadow: 0 8px 26px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+    .login-btn:active { transform: scale(0.97); }
+    .login-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-ico { position: relative; width: 19px; height: 19px; display: flex; flex-shrink: 0; animation: icoBob 3.2s ease-in-out infinite; }
+    .login-btn:hover .btn-ico, .login-btn.unlocking .btn-ico { animation: none; transform: scale(1.14); }
+    @keyframes icoBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+    .btn-ico svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .lock-shackle { transform-origin: 8px 11px; transform: rotate(-13deg); transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .login-btn:hover .lock-shackle, .login-btn.unlocking .lock-shackle { transform: rotate(-44deg); }
+    .lock-keyhole { transition: transform 0.3s ease; }
+    .login-btn:hover .lock-keyhole, .login-btn.unlocking .lock-keyhole { transform: translateY(0.6px); }
+    .lock-sparks path { opacity: 0; transform-origin: center; animation: sparkTw 2.9s ease-in-out infinite; }
+    .lock-sparks .s1 { animation-delay: 0.3s; }
+    .lock-sparks .s2 { animation-delay: 1.3s; }
+    .lock-sparks .s3 { animation-delay: 2.1s; }
+    @keyframes sparkTw { 0%, 100% { opacity: 0; transform: scale(0.35) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(90deg); } }
+    /* --- messages --- */
+    .login-msg { height: 16px; margin-top: 9px; font-size: 11.5px; font-weight: 600; color: #ff5c5c; opacity: 0; transition: opacity 0.2s ease; text-align: center; letter-spacing: 0.02em; }
+    .login-msg.show { opacity: 1; }
+    .login-msg.ok { color: #4dd964; text-shadow: 0 0 10px rgba(77, 217, 100, 0.5); }
+    .login-hint { margin-top: 2px; font-size: 10.5px; color: rgba(255, 255, 255, 0.32); text-align: center; }
+    /* --- secure footer --- */
+    .login-foot { margin-top: 13px; display: flex; align-items: center; gap: 7px; font-size: 8.5px; font-weight: 600; letter-spacing: 0.18em; color: rgba(255, 255, 255, 0.35); }
+    .lf-dot { width: 5px; height: 5px; border-radius: 50%; background: #4dd964; box-shadow: 0 0 7px #4dd964; animation: lfBlink 1.8s ease-in-out infinite; }
+    @keyframes lfBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    .lf-sep { width: 1px; height: 9px; background: rgba(255, 255, 255, 0.18); }
+    /* --- scanline --- */
+    .login-scan { position: absolute; left: 0; right: 0; top: -110px; height: 110px; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 7%, rgba(255, 255, 255, 0.03)), transparent); animation: scanY 3.8s linear infinite; pointer-events: none; z-index: 1; }
+    @keyframes scanY { to { transform: translateY(470px); } }
+    /* --- success overlay: ripple rings + drawn checkmark --- */
+    #loginSuccess {
+        position: absolute;
+        inset: 0;
+        z-index: 5;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(7, 9, 14, 0.55);
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
+    }
+    #loginSuccess.show { display: flex; }
+    #loginSuccess.show .ok-circle, #loginSuccess.show .ok-ring { animation-play-state: running; }
+    .ok-ring {
+        position: absolute;
+        width: 62px; height: 62px;
+        border-radius: 50%;
+        border: 2px solid rgba(77, 217, 100, 0.6);
+        opacity: 0;
+        animation: okRipple 0.9s ease-out both;
+    }
+    .ok-ring.r2 { animation-delay: 0.22s; }
+    @keyframes okRipple { 0% { transform: scale(0.9); opacity: 0.85; } 100% { transform: scale(2.1); opacity: 0; } }
+    .ok-circle {
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 30%, #52d873, #1f8f42);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        box-shadow: 0 0 34px rgba(51, 178, 76, 0.6), inset 0 2px 6px rgba(255, 255, 255, 0.3);
+        animation: okPop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+    }
+    .ok-circle svg { width: 28px; height: 28px; display: block; }
+    .ok-circle svg polyline { stroke-dasharray: 24; stroke-dashoffset: 24; animation: okDraw 0.4s 0.14s ease-out forwards; }
+    @keyframes okDraw { to { stroke-dashoffset: 0; } }
+    @keyframes okPop { from { transform: scale(0.3); opacity: 0; } }
+    #loginScreen.out { animation: loginOut 0.45s ease forwards; }
+    @keyframes loginOut { to { opacity: 0; transform: scale(1.04); } }
+
+    /* ---------- Radar tab ---------- */
+    .radar-wrap { margin: 12px 14px 10px 14px; height: 168px; background: #080b11; border: 1px solid rgba(255, 255, 255, 0.05); position: relative; overflow: hidden; }
+    .radar-wrap canvas { width: 100%; height: 100%; display: block; }
+    .radar-count { position: absolute; top: 6px; left: 9px; font-size: 9px; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.55); pointer-events: none; }
+
+    /* ---------- Status tab ---------- */
+    .chart-wrap { height: 90px; background: #080b11; border: 1px solid rgba(255, 255, 255, 0.05); position: relative; overflow: hidden; }
+    .chart-wrap canvas { width: 100%; height: 100%; display: block; }
+    .stat-grid { margin: 0 14px 6px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .stat-row {
+        height: 30px;
+        background: var(--row-bg);
+        border-radius: 7px;
+        border: 0.6px solid rgba(255, 255, 255, 0.035);
+        display: flex;
+        align-items: center;
+        padding: 0 11px;
+        font-size: 12px;
+    }
+    .s-label { color: rgba(255, 255, 255, 0.6); }
+    .s-value { margin-left: auto; color: #f0f2f7; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+    .mem-track { width: 74px; height: 5px; border-radius: 3px; background: #262a31; overflow: hidden; }
+    .mem-fill { height: 100%; background: var(--accent); border-radius: 3px; width: 36%; transition: width 0.6s ease; }
+
+    /* ---------- Hardware monitor: CPU / RAM compact progress card ---------- */
+    .hw-mon {
+        margin: 12px 14px 0 14px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 55%), var(--row-bg);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        padding: 9px 11px 10px 11px;
+        position: relative;
+    }
+    .hw-mon::before {
+        content: '';
+        position: absolute;
+        left: 0; top: 9px; bottom: 10px;
+        width: 2px;
+        background: linear-gradient(180deg, transparent, var(--accent), transparent);
+        opacity: 0.55;
+    }
+    .hw-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+    .hw-live { width: 5px; height: 5px; border-radius: 50%; background: #33b24c; box-shadow: 0 0 6px #33b24c; animation: dotPulse 2s ease-in-out infinite; flex-shrink: 0; }
+    .hw-title { font-size: 9px; font-weight: 700; letter-spacing: 0.2em; color: rgba(255, 255, 255, 0.6); }
+    .hw-tag { margin-left: auto; font-size: 8px; font-weight: 700; letter-spacing: 0.14em; color: var(--accent); padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+    .hw-row { display: flex; align-items: center; gap: 9px; padding: 4.5px 0; }
+    .hw-row + .hw-row { margin-top: 2px; }
+    .hw-ico { width: 16px; height: 16px; color: var(--accent); opacity: 0.9; flex-shrink: 0; display: flex; transition: color 0.4s ease; }
+    .hw-ico svg { width: 100%; height: 100%; display: block; }
+    .hw-body { flex: 1; min-width: 0; }
+    .hw-top { display: flex; align-items: baseline; margin-bottom: 4px; }
+    .hw-name { font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.68); }
+    .hw-sub { font-size: 8.5px; color: rgba(255, 255, 255, 0.32); margin-left: 7px; font-variant-numeric: tabular-nums; }
+    .hw-val { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; transition: color 0.4s ease; }
+    .hw-track { position: relative; height: 7px; background: #0a0d13; border: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden; }
+    .hw-fill {
+        position: absolute; top: 0; bottom: 0; left: 0;
+        width: 30%;
+        background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, #05070b), var(--accent));
+        transition: width 0.85s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    /* glowing leading edge */
+    .hw-fill::before {
+        content: '';
+        position: absolute;
+        right: 0; top: 0; bottom: 0;
+        width: 2px;
+        background: rgba(255, 255, 255, 0.9);
+        box-shadow: 0 0 8px var(--accent), 0 0 3px #fff;
+    }
+    /* looping shine sweep */
+    .hw-fill::after {
+        content: '';
+        position: absolute;
+        top: 0; bottom: 0; left: -45%;
+        width: 40%;
+        background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+        transform: skewX(-18deg);
+        animation: hwSweep 3s ease-in-out infinite;
+        pointer-events: none;
+    }
+    @keyframes hwSweep { 0%, 55% { left: -45%; } 92%, 100% { left: 135%; } }
+    /* load colors */
+    .hw-fill.warn { background: linear-gradient(90deg, color-mix(in srgb, var(--warning) 45%, #05070b), var(--warning)); }
+    .hw-fill.warn::before { box-shadow: 0 0 8px var(--warning), 0 0 3px #fff; }
+    .hw-fill.crit { background: linear-gradient(90deg, #7e1c1c, #ff4d4d); animation: hwCrit 1s ease-in-out infinite; }
+    .hw-fill.crit::before { box-shadow: 0 0 8px #ff4d4d, 0 0 3px #fff; }
+    @keyframes hwCrit { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
+    .hw-val.warn { color: var(--warning); }
+    .hw-val.crit { color: #ff5c5c; }
+    .hw-ico.warn { color: var(--warning); }
+    .hw-ico.crit { color: #ff5c5c; }
+    body.fx-glow .hw-fill { box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 30%, transparent); }
+
+    /* ---------- Status bar: mini CPU/RAM gauges (ultra compact) ---------- */
+    .sb-hw { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+    .sb-hw-item { display: flex; align-items: center; gap: 3px; }
+    .sb-hw-lbl { font-size: 8px; font-weight: 700; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.38); }
+    .sb-hw-bar { position: relative; width: 15px; height: 4px; background: rgba(255, 255, 255, 0.13); overflow: hidden; border-radius: 2px; }
+    .sb-hw-fill { position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: var(--accent); border-radius: 2px; transition: width 0.85s cubic-bezier(0.4, 0, 0.2, 1); }
+    .sb-hw-fill.warn { background: var(--warning); }
+    .sb-hw-fill.crit { background: #ff4d4d; }
+    .sb-hw-num { font-size: 9px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 24px; text-align: right; transition: color 0.4s ease; }
+    .sb-hw-num.warn { color: var(--warning); }
+    .sb-hw-num.crit { color: #ff5c5c; }
+
+    /* ---------- Configs tab ---------- */
+    .cfg-slot { margin: 0 14px 8px 14px; height: 46px; background: var(--row-bg); border: 1px solid rgba(255, 255, 255, 0.05); display: flex; align-items: center; padding: 0 7px 0 12px; gap: 6px; }
+    .cfg-info { flex: 1; min-width: 0; }
+    .cfg-name { font-size: 12.5px; font-weight: 600; color: #f0f2f7; }
+    .cfg-time { font-size: 10px; color: rgba(255, 255, 255, 0.4); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cfg-btn {
+        width: 30px;
+        height: 30px;
+        background: var(--control-bg);
+        border: none;
+        border-radius: 5px;
+        color: rgba(255, 255, 255, 0.6);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        position: relative;
+        overflow: hidden;
+        transition: color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+    }
+    .cfg-btn:hover { color: var(--accent); background: #222b35; }
+    .cfg-btn:active { transform: scale(0.92); }
+    .cfg-btn.danger:hover { color: #ff5c5c; }
+    .cfg-btn svg { width: 14px; height: 14px; display: block; }
+    .cfg-slot.empty .cfg-btn[data-act="load"],
+    .cfg-slot.empty .cfg-btn[data-act="del"] { opacity: 0.32; }
+
+    /* ---------- Account tab extras ---------- */
+    .profile-card { margin: 12px 14px 10px 14px; height: 62px; background: var(--row-bg); border: 1px solid rgba(255, 255, 255, 0.05); display: flex; align-items: center; padding: 0 12px; gap: 11px; }
+    .avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #000000));
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 17px;
+        color: #07090e;
+        flex-shrink: 0;
+    }
+    body.fx-glow .avatar { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent); }
+    .profile-name { font-size: 14px; font-weight: 700; color: #f0f2f7; }
+    .profile-tag { font-size: 9px; letter-spacing: 0.16em; color: var(--accent); margin-top: 2px; font-weight: 700; }
+    .profile-shield { margin-left: auto; width: 22px; height: 22px; color: var(--accent); opacity: 0.85; flex-shrink: 0; }
+    .profile-shield svg { width: 100%; height: 100%; display: block; }
+    .sub-track { margin: 0 14px 12px 14px; height: 6px; border-radius: 3px; background: #20242c; overflow: hidden; }
+    .sub-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, #000000), var(--accent)); transition: width 1s ease; }
+    .kv-row { margin: 0 14px 9px 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: rgba(255, 255, 255, 0.65); height: 22px; }
+    .kv-row .accent-text { font-size: 12px; }
+
+    /* ---------- Version tab extras ---------- */
+    .changelog { margin: 0 14px 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+    .cl-row { background: var(--row-bg); border-radius: 7px; padding: 8px 11px; display: flex; align-items: center; gap: 10px; font-size: 11.5px; }
+    .cl-ver { font-weight: 700; font-size: 11px; width: 38px; flex-shrink: 0; }
+    .cl-date { color: rgba(255, 255, 255, 0.4); font-size: 10px; width: 76px; flex-shrink: 0; }
+    .cl-note { color: rgba(255, 255, 255, 0.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .spin { animation: rot 0.9s linear infinite; }
+    @keyframes rot { to { transform: rotate(360deg); } }
+
+    /* ---------- Settings extras ---------- */
+    .swatch-grid { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 0 3px 0; }
+    .swatch { width: 17px; height: 17px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; padding: 0; transition: transform 0.15s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
+    .swatch:hover { transform: scale(1.2); }
+    .swatch.active { border-color: #ffffff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.4); }
+    .keybind-btn {
+        width: 100%;
+        height: 34px;
+        background: var(--control-bg);
+        border: none;
+        cursor: pointer;
+        color: var(--accent);
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        position: relative;
+        overflow: hidden;
+        transition: color 0.2s ease;
+    }
+    .keybind-btn:hover { color: #ffffff; }
+    .keybind-btn.listening { color: var(--warning); animation: dotPulse 0.9s ease-in-out infinite; }
+    .kb-icon { width: 15px; height: 15px; }
+
+    /* ---------- Inline warn button inside toggle rows ---------- */
+    .warn-btn.inline-warn { position: static; left: auto; width: 15px; height: 15px; z-index: 1; margin: 0 8px 0 0; flex-shrink: 0; }
+    .warn-btn.inline-warn svg { width: 15px; height: 15px; }
+
+    </style>
+</head>
+<body class="fx-glow">
+    <noscript><style>#loginScreen{display:none !important}.hdr-actions{display:none !important}</style></noscript>
+    <div class="backdrop-grid"></div>
+    <div id="menuGlow"></div>
+    <canvas id="particleCanvas"></canvas>
+
+    <div id="menuWrapper">
+        <div id="menuContainer" class="chamfer-16">
+            <div id="menuUI">
+            <!-- Hidden Radios for Pure CSS Tab Switching (works even without JS) -->
+            <input type="radio" name="menu-tab" id="tab-0" class="tab-radio" checked>
+            <input type="radio" name="menu-tab" id="tab-1" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-2" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-3" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-4" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-5" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-6" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-7" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-8" class="tab-radio">
+            <input type="radio" name="menu-tab" id="tab-9" class="tab-radio">
+
+            <!-- Left Sidebar (7 Tabs) -->
+            <div id="sidebarScroll" class="no-scrollbar">
+                <label class="tab-item" for="tab-0">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_aimbot">Aimbot</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-1">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_visuals">Visuals</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-2">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h14l3-2v4l-3-1h-3l-2 7H9l1.5-5H5l-2 2v-5z"/><line x1="19" y1="10" x2="22" y2="10"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_weapon">Weapon</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-3">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5L12 3z"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_misc">Misc</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-4">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_settings">Settings</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-5">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_account">Account</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-6">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_version">Version</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-7">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="12" x2="18" y2="6"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="16.5" cy="14.8" r="1.2" fill="currentColor"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_radar">Radar</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-8">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_status">Status</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+                <label class="tab-item" for="tab-9">
+                    <div class="tab-bg">
+                        <div class="tab-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2" fill="#0b0e15"/><circle cx="15" cy="12" r="2.2" fill="#0b0e15"/><circle cx="7" cy="17" r="2.2" fill="#0b0e15"/></svg></div>
+                        <div class="tab-label" data-i18n="tab_configs">Configs</div>
+                        <div class="tab-accent-bar"></div>
+                    </div>
+                </label>
+            </div>
+
+            <div class="sidebar-divider"></div>
+
+            <!-- Right Content Area -->
+            <div id="contentView">
+                <!-- Header quick actions (new): minimize + lock -->
+                <div class="hdr-actions">
+                    <button type="button" class="hdr-btn" id="btnMinimize" aria-label="Minimize menu"><svg class="ico-min" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg><svg class="ico-max" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+                    <button type="button" class="hdr-btn" id="btnLock" aria-label="Lock menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+                </div>
+                <!-- Draggable Top Header (7 pre-rendered headers switched by CSS) -->
+                <div id="contentHeader" class="chamfer-10">
+                    <div class="header-item header-tab-0">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_aimbot">AIMBOT</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_aimbot">Automatically target enemies.</span></div>
+                    </div>
+                    <div class="header-item header-tab-1">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_visuals">VISUALS</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_visuals">See where the enemies are.</span></div>
+                    </div>
+                    <div class="header-item header-tab-2">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h14l3-2v4l-3-1h-3l-2 7H9l1.5-5H5l-2 2v-5z"/><line x1="19" y1="10" x2="22" y2="10"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_weapon">WEAPON</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_weapon">Weapon features and behavior.</span></div>
+                    </div>
+                    <div class="header-item header-tab-3">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5L12 3z"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_misc">MISC</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_misc">Extra features for gameplay.</span></div>
+                    </div>
+                    <div class="header-item header-tab-4">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_settings">SETTINGS</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_settings">Configure interface preferences.</span></div>
+                    </div>
+                    <div class="header-item header-tab-5">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_account">ACCOUNT</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_account">Information about your account.</span></div>
+                    </div>
+                    <div class="header-item header-tab-6">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_version">VERSION</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_version">Build and release information.</span></div>
+                    </div>
+                    <div class="header-item header-tab-7">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="12" x2="18" y2="6"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="16.5" cy="14.8" r="1.2" fill="currentColor"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_radar">RADAR</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_radar">Mini-map radar with enemy blips.</span></div>
+                    </div>
+                    <div class="header-item header-tab-8">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_status">STATUS</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_status">Live performance and session stats.</span></div>
+                    </div>
+                    <div class="header-item header-tab-9">
+                        <span class="header-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.2" fill="#0b0e15"/><circle cx="15" cy="12" r="2.2" fill="#0b0e15"/><circle cx="7" cy="17" r="2.2" fill="#0b0e15"/></svg></span>
+                        <span class="header-title" data-i18n="hdr_configs">CONFIGS</span>
+                        <div class="header-divider"></div>
+                        <div class="header-desc-wrap"><span class="header-desc" data-i18n="desc_configs">Save and load your configurations.</span></div>
+                    </div>
+                </div>
+
+                <!-- TAB 0: AIMBOT -->
+                <div class="tab-panel panel-0 content-scroll">
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_Aimbot"><span class="toggle-label">Aimbot</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_Fov"><span class="toggle-label">Show FOV Circle</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_IgnoreBots"><span class="toggle-label">Ignore Bots</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_IgnoreKnocked"><span class="toggle-label">Ignore Knocked</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_OnlyVisibleEnemies"><span class="toggle-label">Only Visible</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+
+                    <div class="section-divider"></div>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Aim Mode</div>
+                        <div class="combo-wrap chamfer-6">
+                            <select class="combo-select" id="sel_AimMode">
+                                <option value="0">Closest to Player</option>
+                                <option value="1" selected>Closest to Crosshair</option>
+                            </select>
+                            <span class="combo-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                        </div>
+                    </div>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Target Bone</div>
+                        <div class="combo-wrap chamfer-6">
+                            <button type="button" class="warn-btn" id="targetBoneWarn" aria-label="Use with caution">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 4l7.53 13H4.47L12 6zm-1 5v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>
+                            </button>
+                            <select class="combo-select has-warn" id="sel_AimTarget">
+                                <option value="0" selected>Head</option>
+                                <option value="1">Neck</option>
+                                <option value="2">Chest</option>
+                            </select>
+                            <span class="combo-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                        </div>
+                    </div>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Aim Trigger</div>
+                        <div class="combo-wrap chamfer-6">
+                            <select class="combo-select" id="sel_AimWhen">
+                                <option value="0">Always</option>
+                                <option value="1" selected>Only When Shooting</option>
+                                <option value="2">Only When Aiming</option>
+                            </select>
+                            <span class="combo-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                        </div>
+                    </div>
+
+                    <div class="section-divider"></div>
+
+                    <div class="slider-group">
+                        <div class="slider-label">FOV <span class="slider-val" id="val_AimbotFOV">90.0×</span></div>
+                        <input type="range" class="range-input" id="rng_AimbotFOV" min="1.0" max="360.0" step="0.1" value="90.0">
+                    </div>
+
+                    <div class="slider-group">
+                        <div class="slider-label">Aim Speed <span class="slider-val" id="val_AimSpeed">0.5×</span></div>
+                        <input type="range" class="range-input" id="rng_AimSpeed" min="0.05" max="1.0" step="0.05" value="0.5">
+                    </div>
+
+                    <div class="section-divider"></div>
+
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_SilentAim"><span class="toggle-label">Silent Aim</span><button type="button" class="warn-btn inline-warn" aria-label="Use with caution"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 4l7.53 13H4.47L12 6zm-1 5v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg></button><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_AutoFire"><span class="toggle-label">Auto Fire</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_Prediction"><span class="toggle-label">Prediction</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                </div>
+
+                <!-- TAB 1: VISUALS -->
+                <div class="tab-panel panel-1 content-scroll">
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_enableESP"><span class="toggle-label">ESP Enable</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <div class="section-divider"></div>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPBox"><span class="toggle-label">ESP Boxes</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPLine"><span class="toggle-label">ESP Lines</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPName"><span class="toggle-label">ESP Name</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPDistance"><span class="toggle-label">ESP Distance</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPHealth"><span class="toggle-label">ESP Health</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPSkeleton"><span class="toggle-label">ESP Skeleton</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+
+                    <div class="section-divider"></div>
+
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPHeadDot"><span class="toggle-label">ESP Head Dot</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_ESPWeapon"><span class="toggle-label">ESP Weapon</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_Chams"><span class="toggle-label">Chams</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                </div>
+
+                <!-- TAB 2: WEAPON -->
+                <div class="tab-panel panel-2 content-scroll">
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_norecoil"><span class="toggle-label">No Recoil</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_swapweapon"><span class="toggle-label">Fast Weapon Swap</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+
+                    <div class="section-divider"></div>
+
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_NoSpread"><span class="toggle-label">No Spread</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_InstantSwitch"><span class="toggle-label">Instant Switch</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_AutoHeadshot"><span class="toggle-label">Auto Headshot</span><button type="button" class="warn-btn inline-warn" aria-label="Use with caution"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 4l7.53 13H4.47L12 6zm-1 5v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg></button><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                </div>
+
+                <!-- TAB 3: MISC -->
+                <div class="tab-panel panel-3 content-scroll">
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_forceHighFPS"><span class="toggle-label">Force 120 FPS</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_resetguest"><span class="toggle-label">Reset Guest</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+
+                    <div class="section-divider"></div>
+
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_AntiAFK"><span class="toggle-label">Anti-AFK</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_RapidFire"><span class="toggle-label">Rapid Fire</span><button type="button" class="warn-btn inline-warn" aria-label="Use with caution"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 4l7.53 13H4.47L12 6zm-1 5v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg></button><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                </div>
+
+                <!-- TAB 4: SETTINGS -->
+                <div class="tab-panel panel-4 content-scroll">
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_StreamerMode"><span class="toggle-label">Streamproof</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+
+                    <div class="section-divider"></div>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Language</div>
+                        <div class="combo-wrap chamfer-6">
+                            <select class="combo-select" id="sel_Language">
+                                <option value="0" selected>English</option>
+                                <option value="1">Portuguese</option>
+                                <option value="2">Vietnamese</option>
+                                <option value="3">Spanish</option>
+                            </select>
+                            <span class="combo-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                        </div>
+                    </div>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Theme Color</div>
+                        <div class="combo-wrap chamfer-6">
+                            <select class="combo-select" id="sel_ThemeColor">
+                                <option value="0" selected>Purple</option>
+                                <option value="1">Red</option>
+                                <option value="2">Cyan</option>
+                                <option value="3">Dark Blue</option>
+                                <option value="4">Yellow</option>
+                                <option value="5">Green</option>
+                                <option value="6">Orange</option>
+                                <option value="7">Pink</option>
+                                <option value="8">Teal</option>
+                                <option value="9">Indigo</option>
+                                <option value="10">Lime</option>
+                                <option value="11">Brown</option>
+                                <option value="12">Sky Blue</option>
+                                <option value="13">Rose</option>
+                                <option value="14">Lavender</option>
+                                <option value="15">Mint</option>
+                                <option value="16">Coral</option>
+                                <option value="17">Turquoise</option>
+                                <option value="18">Gold</option>
+                                <option value="19">Silver</option>
+                                <option value="20">Neon Green</option>
+                                <option value="21">Neon Pink</option>
+                                <option value="22">Deep Purple</option>
+                                <option value="23">Crimson</option>
+                                <option value="24">Electric Blue</option>
+                                <option value="25">Sunset Orange</option>
+                            </select>
+                            <span class="combo-arrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+                        </div>
+                    </div>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Quick Theme</div>
+                        <div class="swatch-grid" id="swatchGrid"></div>
+                    </div>
+
+                    <div class="section-divider"></div>
+
+                    <div class="slider-group">
+                        <div class="slider-label">Menu Transparency <span class="slider-val" id="val_menuAlpha">1.0×</span></div>
+                        <input type="range" class="range-input" id="rng_menuAlpha" min="0.5" max="1.0" step="0.05" value="1.0">
+                    </div>
+
+                    <div class="section-divider"></div>
+
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_GlowEffects" checked><span class="toggle-label">Glow Effects</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_Particles" checked><span class="toggle-label">Particles</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+
+                    <div class="combo-group">
+                        <div class="combo-title">Menu Key (toggles minimize)</div>
+                        <button type="button" class="keybind-btn chamfer-6" id="kbBtn">
+                            <svg class="kb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="6.5" cy="10" r="0.9" fill="currentColor"/><circle cx="10" cy="10" r="0.9" fill="currentColor"/><circle cx="13.5" cy="10" r="0.9" fill="currentColor"/><circle cx="17" cy="10" r="0.9" fill="currentColor"/><line x1="7" y1="14" x2="17" y2="14"/></svg>
+                            <span id="kbVal">[ F2 ]</span>
+                        </button>
+                    </div>
+
+                    <div class="section-divider"></div>
+
+                    <button type="button" class="action-btn chamfer-6" id="btn_SaveChanges">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></span>
+                        <span class="action-text">Save Changes</span>
+                        <span class="success-badge" id="badge_Save"><svg class="check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    </button>
+
+                    <button type="button" class="action-btn chamfer-6" id="btn_RestoreDefaults">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span>
+                        <span class="action-text">Restore Defaults</span>
+                        <span class="success-badge" id="badge_Restore"><svg class="check-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+                    </button>
+                </div>
+
+                <!-- TAB 5: ACCOUNT (enhanced: profile card + subscription bar + lock) -->
+                <div class="tab-panel panel-5 content-scroll">
+                    <div class="profile-card chamfer-6">
+                        <div class="avatar">H</div>
+                        <div class="profile-info">
+                            <div class="profile-name">HaVanHuan</div>
+                            <div class="profile-tag">LIFETIME VIP</div>
+                        </div>
+                        <span class="profile-shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+                    </div>
+                    <div class="sub-track chamfer-6"><div class="sub-fill" id="subFill" style="width:99.9%;"></div></div>
+                    <div class="info-text" id="accountCountdown">
+                        Subscription expires in: <span class="accent-text">29 days, 23 hours, 59 minutes, 59 seconds</span>
+                    </div>
+                    <div class="section-divider"></div>
+                    <div class="kv-row"><span>HWID</span><span class="accent-text">A1:B2:C3:D4:E5:F6</span></div>
+                    <div class="kv-row"><span>Plan</span><span class="accent-text">VIP • 30 days</span></div>
+                    <div class="kv-row"><span>Status</span><span class="accent-text">Active</span></div>
+                    <div class="section-divider"></div>
+                    <button type="button" class="action-btn chamfer-6" id="btn_LockMenu">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                        <span class="action-text">Lock Menu</span>
+                    </button>
+                </div>
+
+                <!-- TAB 6: VERSION (enhanced: changelog + update check) -->
+                <div class="tab-panel panel-6 content-scroll">
+                    <div class="info-text" id="versionText">
+                        This build is version <span class="accent-text">2.4.1</span>, developed on <span class="accent-text">December 20 2026 00:25:00</span> for game version <span class="accent-text">1.114.X</span>.
+                    </div>
+                    <div class="section-divider"></div>
+                    <div class="changelog">
+                        <div class="cl-row"><span class="cl-ver accent-text">2.4.1</span><span class="cl-date">Dec 20 2026</span><span class="cl-note">Login gate, Radar &amp; Status tabs, FX pack, config slots</span></div>
+                        <div class="cl-row"><span class="cl-ver accent-text">2.4.0</span><span class="cl-date">Nov 28 2026</span><span class="cl-note">Theme engine v2 with 26 accent colors</span></div>
+                        <div class="cl-row"><span class="cl-ver accent-text">2.3.9</span><span class="cl-date">Oct 15 2026</span><span class="cl-note">Stability fixes for game 1.114.X</span></div>
+                    </div>
+                    <button type="button" class="action-btn chamfer-6" id="btn_CheckUpdate">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span>
+                        <span class="action-text">Check for Updates</span>
+                    </button>
+                </div>
+
+                <!-- TAB 7: RADAR (new) -->
+                <div class="tab-panel panel-7 content-scroll">
+                    <div class="radar-wrap chamfer-6">
+                        <canvas id="radarCanvas"></canvas>
+                        <div class="radar-count" id="radarCount">ENEMIES: 6</div>
+                    </div>
+                    <div class="slider-group">
+                        <div class="slider-label">Radar Range <span class="slider-val" id="val_RadarRange">250m</span></div>
+                        <input type="range" class="range-input" id="rng_RadarRange" min="100" max="500" step="10" value="250">
+                    </div>
+                    <div class="slider-group">
+                        <div class="slider-label">Radar Opacity <span class="slider-val" id="val_RadarOpacity">0.85×</span></div>
+                        <input type="range" class="range-input" id="rng_RadarOpacity" min="0.20" max="1.00" step="0.05" value="0.85">
+                    </div>
+                    <div class="section-divider"></div>
+                    <label class="toggle-row"><input type="checkbox" class="toggle-input" id="chk_RadarEnable" checked><span class="toggle-label">Radar Enable</span><span class="toggle-track"><span class="toggle-knob"></span></span></label>
+                </div>
+
+                <!-- TAB 8: STATUS (new) -->
+                <div class="tab-panel panel-8 content-scroll">
+                    <!-- Hardware monitor: compact CPU / RAM progress card -->
+                    <div class="hw-mon chamfer-6">
+                        <div class="hw-head">
+                            <span class="hw-live"></span>
+                            <span class="hw-title">PERFORMANCE</span>
+                            <span class="hw-tag">LIVE</span>
+                        </div>
+                        <div class="hw-row">
+                            <span class="hw-ico" id="hwCpuIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></span>
+                            <div class="hw-body">
+                                <div class="hw-top"><span class="hw-name">CPU</span><span class="hw-sub" id="hwCpuSub">2.1 GHz</span><span class="hw-val" id="hwCpuVal">28%</span></div>
+                                <div class="hw-track"><div class="hw-fill" id="hwCpuFill"></div></div>
+                            </div>
+                        </div>
+                        <div class="hw-row">
+                            <span class="hw-ico" id="hwRamIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7.5" width="20" height="9" rx="1.5"/><path d="M6 16.5V19M10 16.5V19M14 16.5V19M18 16.5V19"/><path d="M5.5 11h2M10.8 11h2M16.2 11h2"/></svg></span>
+                            <div class="hw-body">
+                                <div class="hw-top"><span class="hw-name">RAM</span><span class="hw-sub" id="hwRamSub">2.2 / 6.0 GB</span><span class="hw-val" id="hwRamVal">36%</span></div>
+                                <div class="hw-track"><div class="hw-fill" id="hwRamFill"></div></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="slider-group" style="margin-top:12px;">
+                        <div class="slider-label">Live FPS <span class="slider-val" id="statFps">60</span></div>
+                        <div class="chart-wrap chamfer-6"><canvas id="fpsChart"></canvas></div>
+                    </div>
+                    <div class="section-divider"></div>
+                    <div class="stat-grid">
+                        <div class="stat-row"><span class="s-label">Ping</span><span class="s-value" id="statPing">24 ms</span></div>
+                        <div class="stat-row"><span class="s-label">Players Online</span><span class="s-value" id="statPlayers">1,204,553</span></div>
+                        <div class="stat-row"><span class="s-label">Memory</span><span class="s-value"><span class="mem-track"><span class="mem-fill" id="memFill"></span></span><span id="statMem">36%</span></span></div>
+                        <div class="stat-row"><span class="s-label">Session Uptime</span><span class="s-value" id="statUptime">00:00</span></div>
+                        <div class="stat-row"><span class="s-label">Resolution</span><span class="s-value" id="statRes">— × —</span></div>
+                        <div class="stat-row"><span class="s-label">Device</span><span class="s-value">iOS • ARM64</span></div>
+                    </div>
+                    <div class="section-divider"></div>
+                    <button type="button" class="action-btn chamfer-6" id="btn_ResetStats">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></span>
+                        <span class="action-text">Reset Session Stats</span>
+                    </button>
+                </div>
+
+                <!-- TAB 9: CONFIGS (new) -->
+                <div class="tab-panel panel-9 content-scroll">
+                    <div class="info-text" style="padding:12px 14px 0 14px;">Save your current settings to a slot, then load them anytime.</div>
+                    <div class="section-divider"></div>
+                    <div id="cfgList">
+                        <div class="cfg-slot chamfer-6" id="cfgRow1">
+                            <div class="cfg-info"><div class="cfg-name">Slot 1</div><div class="cfg-time" id="cfgTime1">Empty</div></div>
+                            <button type="button" class="cfg-btn" data-slot="1" data-act="save" aria-label="Save to slot 1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>
+                            <button type="button" class="cfg-btn" data-slot="1" data-act="load" aria-label="Load slot 1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+                            <button type="button" class="cfg-btn danger" data-slot="1" data-act="del" aria-label="Delete slot 1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                        </div>
+                        <div class="cfg-slot chamfer-6" id="cfgRow2">
+                            <div class="cfg-info"><div class="cfg-name">Slot 2</div><div class="cfg-time" id="cfgTime2">Empty</div></div>
+                            <button type="button" class="cfg-btn" data-slot="2" data-act="save" aria-label="Save to slot 2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>
+                            <button type="button" class="cfg-btn" data-slot="2" data-act="load" aria-label="Load slot 2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+                            <button type="button" class="cfg-btn danger" data-slot="2" data-act="del" aria-label="Delete slot 2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                        </div>
+                        <div class="cfg-slot chamfer-6" id="cfgRow3">
+                            <div class="cfg-info"><div class="cfg-name">Slot 3</div><div class="cfg-time" id="cfgTime3">Empty</div></div>
+                            <button type="button" class="cfg-btn" data-slot="3" data-act="save" aria-label="Save to slot 3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>
+                            <button type="button" class="cfg-btn" data-slot="3" data-act="load" aria-label="Load slot 3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+                            <button type="button" class="cfg-btn danger" data-slot="3" data-act="del" aria-label="Delete slot 3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+                        </div>
+                    </div>
+                    <div class="section-divider"></div>
+                    <button type="button" class="action-btn chamfer-6" id="btn_ExportCfg">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></span>
+                        <span class="action-text">Export Config (JSON)</span>
+                    </button>
+                    <button type="button" class="action-btn chamfer-6" id="btn_ImportCfg">
+                        <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+                        <span class="action-text">Import Config</span>
+                    </button>
+                </div>
+
+                <!-- Toast notifications (new) -->
+                <div id="toastContainer"></div>
+
+                <!-- Bottom status bar (new) -->
+                <div id="statusBar">
+                    <span class="sb-dot"></span>
+                    <span data-i18n="sb_online">ONLINE</span>
+                    <span class="sb-brand">Aujunpeak • v2.4.1</span>
+                    <span class="sb-hw">
+                        <span class="sb-hw-item" title="CPU usage"><span class="sb-hw-lbl">CPU</span><span class="sb-hw-bar"><span class="sb-hw-fill" id="sbCpuFill"></span></span><span class="sb-hw-num" id="sbCpuNum">28%</span></span>
+                        <span class="sb-hw-item" title="RAM usage"><span class="sb-hw-lbl">RAM</span><span class="sb-hw-bar"><span class="sb-hw-fill" id="sbRamFill"></span></span><span class="sb-hw-num" id="sbRamNum">36%</span></span>
+                    </span>
+                    <span class="sb-right">
+                        <span><span class="sb-val" id="sbFps">60</span> FPS</span>
+                        <span class="sb-val" id="sbTime">00:00:00</span>
+                    </span>
+                </div>
+            </div>
+            </div><!-- /menuUI -->
+
+            <!-- Login gate (new): password required to open the menu -->
+            <div id="loginScreen">
+                <!-- animated background: aurora orbs + twinkling stars + vignette -->
+                <div class="lg-bg">
+                    <div class="lg-orb o1"></div>
+                    <div class="lg-orb o2"></div>
+                    <div class="lg-orb o3"></div>
+                    <div class="lg-stars">
+                        <i style="left:9%;top:22%;animation-delay:0s"></i>
+                        <i style="left:17%;top:64%;animation-delay:1.2s"></i>
+                        <i style="left:26%;top:12%;animation-delay:2.4s"></i>
+                        <i style="left:36%;top:82%;animation-delay:0.7s"></i>
+                        <i style="left:47%;top:8%;animation-delay:1.8s"></i>
+                        <i style="left:58%;top:16%;animation-delay:3s"></i>
+                        <i style="left:66%;top:70%;animation-delay:0.4s"></i>
+                        <i style="left:74%;top:30%;animation-delay:2.1s"></i>
+                        <i style="left:83%;top:12%;animation-delay:1.5s"></i>
+                        <i style="left:90%;top:56%;animation-delay:2.8s"></i>
+                        <i style="left:31%;top:40%;animation-delay:3.3s"></i>
+                        <i style="left:12%;top:88%;animation-delay:1s"></i>
+                    </div>
+                    <div class="lg-vig"></div>
+                </div>
+                <div class="login-inner" id="loginInner">
+                    <div class="lg-hud tl"></div><div class="lg-hud tr"></div>
+                    <div class="lg-hud bl"></div><div class="lg-hud br"></div>
+                    <div class="login-logo-wrap">
+                        <div class="lg-halo"></div>
+                        <div class="lg-ring"></div>
+                        <div class="lg-orbit"><i></i></div>
+                        <div class="login-logo"><svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round"><defs><linearGradient id="apkLg" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="currentColor"/><stop offset="1" stop-color="#ffffff"/></linearGradient></defs><path d="M24 3.2 41.4 13v22L24 44.8 6.6 35V13L24 3.2z" stroke="url(#apkLg)" stroke-width="2.2"/><path d="M24 8.6 36.6 16v16L24 39.4 11.4 32V16L24 8.6z" stroke="currentColor" stroke-opacity="0.32" stroke-width="1.1"/><path d="M16.2 33.6 24 14.6l7.8 19" stroke="url(#apkLg)" stroke-width="2.8"/><path d="M19.6 26.6h8.8" stroke="url(#apkLg)" stroke-width="2.4"/></svg></div>
+                    </div>
+                    <div class="login-brand">AUJUNPEAK</div>
+                    <div class="login-sub" data-i18n="login_sub">PRIVATE BUILD • V2.4.1</div>
+                    <div class="login-field chamfer-6" id="loginField">
+                        <span class="login-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                        <input type="password" id="loginPassword" placeholder="Password" data-i18n-ph="login_placeholder" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+                        <button type="button" id="loginEye" aria-label="Show / hide password">
+                            <svg id="eyeOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg id="eyeOff" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                        </button>
+                    </div>
+                    <button type="button" id="loginBtn" class="login-btn chamfer-6">
+                        <span class="btn-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><g class="lock-shackle"><path d="M8 10.5V7a4 4 0 0 1 7.45-2"/></g><g class="lock-body"><rect x="4.8" y="10.5" width="14.4" height="9.7" rx="2.2"/><path class="lock-keyhole" d="M12 14v2.7"/></g><g class="lock-sparks" stroke-width="1.5"><path class="s1" d="M18.6 2.6v1.8M17.7 3.5h1.8"/><path class="s2" d="M4.4 4.2v1.6M3.6 5h1.6"/><path class="s3" d="M21 8.4v1.4M20.3 9.1h1.4"/></g></svg></span>
+                        <span data-i18n="login_btn">UNLOCK</span>
+                    </button>
+                    <div class="login-msg" id="loginMsg"></div>
+                    <div class="login-hint" data-i18n="login_hint">Enter your password to access the menu</div>
+                    <div class="login-foot">
+                        <span class="lf-dot"></span>
+                        <span data-i18n="login_secure">SECURE ACCESS</span>
+                        <span class="lf-sep"></span>
+                        <span data-i18n="login_enc">ENCRYPTED</span>
+                    </div>
+                </div>
+                <div class="login-scan"></div>
+                <div id="loginSuccess"><div class="ok-ring r1"></div><div class="ok-ring r2"></div><div class="ok-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Warning Tooltip -->
+    <div id="warningTooltip" class="chamfer-6">Use with caution</div>
+
+    <script>
+        (function () {
+            /* =========================================================
+               AUJUNPEAK PRO — 100% of the original logic is preserved.
+               New in this build: login gate (password), FX pack
+               (glow/particles/ripple), live status bar, toasts,
+               radar tab, live status tab, config slots, menu key,
+               minimize + lock. Original tabs/controls untouched.
+               ========================================================= */
+            const MENU_W = 425;
+            const MENU_H = 340;
+            const STORAGE_KEY = 'venom_ios_mockup_v2';
+            const CFG_SLOTS_KEY = 'venom_cfg_slots_v1';
+            const MENU_KEY_STORE = 'venom_menu_key';
+            const ACCESS_PASSWORD = 'havanhuan';
+            const MAX_ATTEMPTS = 5;
+            const LOCKOUT_SECONDS = 15;
+
+            const THEME_HEX = [
+                '#cc80ff', '#ff4d4d', '#4dffff', '#3366ff', '#ffff66', '#4dff4d',
+                '#ff9933', '#ff66b3', '#33cccc', '#8066e6', '#ccff33', '#996633',
+                '#87cefa', '#ff8cb5', '#e6e6fa', '#bdffc7', '#ff804f', '#40e0d1',
+                '#ffd600', '#bfbfbf', '#00ff00', '#ff1494', '#660099', '#db143d',
+                '#0066ff', '#ff5e00'
+            ];
+
+            const I18N = {
+                0: { // English
+                    tab_aimbot: 'Aimbot', tab_visuals: 'Visuals', tab_weapon: 'Weapon', tab_misc: 'Misc',
+                    tab_settings: 'Settings', tab_account: 'Account', tab_version: 'Version',
+                    tab_radar: 'Radar', tab_status: 'Status', tab_configs: 'Configs',
+                    hdr_aimbot: 'AIMBOT', hdr_visuals: 'VISUALS', hdr_weapon: 'WEAPON', hdr_misc: 'MISC',
+                    hdr_settings: 'SETTINGS', hdr_account: 'ACCOUNT', hdr_version: 'VERSION',
+                    hdr_radar: 'RADAR', hdr_status: 'STATUS', hdr_configs: 'CONFIGS',
+                    desc_aimbot: 'Automatically target enemies.',
+                    desc_visuals: 'See where the enemies are.',
+                    desc_weapon: 'Weapon features and behavior.',
+                    desc_misc: 'Extra features for gameplay.',
+                    desc_settings: 'Configure interface preferences.',
+                    desc_account: 'Information about your account.',
+                    desc_version: 'Build and release information.',
+                    desc_radar: 'Mini-map radar with enemy blips.',
+                    desc_status: 'Live performance and session stats.',
+                    desc_configs: 'Save and load your configurations.',
+                    version_tpl: 'This build is version {v}, developed on {d} for game version {g}.',
+                    login_sub: 'PRIVATE BUILD • V2.4.1',
+                    login_placeholder: 'Password',
+                    login_btn: 'UNLOCK',
+                    login_hint: 'Enter your password to access the menu',
+                    login_error: 'Wrong password!',
+                    login_locked: 'Too many attempts. Try again in {s}s',
+                    login_ok: 'Access granted',
+                    login_secure: 'SECURE ACCESS',
+                    login_enc: 'ENCRYPTED',
+                    sb_online: 'ONLINE',
+                    t_saved: 'Settings saved',
+                    t_restored: 'Defaults restored',
+                    t_welcome: 'Welcome back, HaVanHuan',
+                    t_locked: 'Menu locked',
+                    t_latest: 'You are on the latest version (2.4.1)',
+                    t_checking: 'Checking for updates...',
+                    t_key_set: 'Menu key set to {k}',
+                    t_stats_reset: 'Session stats reset',
+                    t_cfg_saved: 'Config saved to slot {n}',
+                    t_cfg_loaded: 'Config {n} loaded',
+                    t_cfg_deleted: 'Config {n} deleted',
+                    t_cfg_empty: 'Slot {n} is empty',
+                    t_copied: 'Config copied to clipboard',
+                    t_import_ok: 'Config imported successfully',
+                    t_import_bad: 'Invalid config data'
+                },
+                1: { // Portuguese
+                    tab_aimbot: 'Aimbot', tab_visuals: 'Visuais', tab_weapon: 'Armas', tab_misc: 'Extras',
+                    tab_settings: 'Ajustes', tab_account: 'Conta', tab_version: 'Versão',
+                    tab_radar: 'Radar', tab_status: 'Status', tab_configs: 'Configs',
+                    hdr_aimbot: 'AIMBOT', hdr_visuals: 'VISUAIS', hdr_weapon: 'ARMAS', hdr_misc: 'EXTRAS',
+                    hdr_settings: 'AJUSTES', hdr_account: 'CONTA', hdr_version: 'VERSÃO',
+                    hdr_radar: 'RADAR', hdr_status: 'STATUS', hdr_configs: 'CONFIGS',
+                    desc_aimbot: 'Mirar automaticamente nos inimigos.',
+                    desc_visuals: 'Veja onde os inimigos estão.',
+                    desc_weapon: 'Recursos e comportamento das armas.',
+                    desc_misc: 'Recursos extras para jogabilidade.',
+                    desc_settings: 'Configurar preferências da interface.',
+                    desc_account: 'Informações sobre sua conta.',
+                    desc_version: 'Informações de compilação e versão.',
+                    desc_radar: 'Radar minimapa com blips de inimigos.',
+                    desc_status: 'Desempenho e estatísticas da sessão ao vivo.',
+                    desc_configs: 'Salve e carregue suas configurações.',
+                    version_tpl: 'Esta compilação é a versão {v}, desenvolvida em {d} para a versão do jogo {g}.',
+                    login_sub: 'BUILD PRIVADO • V2.4.1',
+                    login_placeholder: 'Senha',
+                    login_btn: 'DESBLOQUEAR',
+                    login_hint: 'Digite sua senha para acessar o menu',
+                    login_error: 'Senha incorreta!',
+                    login_locked: 'Muitas tentativas. Tente novamente em {s}s',
+                    login_ok: 'Acesso concedido',
+                    login_secure: 'ACESSO SEGURO',
+                    login_enc: 'CRIPTOGRAFADO',
+                    sb_online: 'ONLINE',
+                    t_saved: 'Ajustes salvos',
+                    t_restored: 'Padrões restaurados',
+                    t_welcome: 'Bem-vindo de volta, HaVanHuan',
+                    t_locked: 'Menu bloqueado',
+                    t_latest: 'Você está na versão mais recente (2.4.1)',
+                    t_checking: 'Verificando atualizações...',
+                    t_key_set: 'Tecla do menu: {k}',
+                    t_stats_reset: 'Estatísticas reiniciadas',
+                    t_cfg_saved: 'Config salva no slot {n}',
+                    t_cfg_loaded: 'Config {n} carregada',
+                    t_cfg_deleted: 'Config {n} excluída',
+                    t_cfg_empty: 'Slot {n} está vazio',
+                    t_copied: 'Config copiada para a área de transferência',
+                    t_import_ok: 'Config importada com sucesso',
+                    t_import_bad: 'Dados de configuração inválidos'
+                },
+                2: { // Vietnamese
+                    tab_aimbot: 'Aimbot', tab_visuals: 'Hiển thị', tab_weapon: 'Vũ khí', tab_misc: 'Khác',
+                    tab_settings: 'Cài đặt', tab_account: 'Tài khoản', tab_version: 'Phiên bản',
+                    tab_radar: 'Radar', tab_status: 'Trạng thái', tab_configs: 'Cấu hình',
+                    hdr_aimbot: 'AIMBOT', hdr_visuals: 'HIỂN THỊ', hdr_weapon: 'VŨ KHÍ', hdr_misc: 'KHÁC',
+                    hdr_settings: 'CÀI ĐẶT', hdr_account: 'TÀI KHOẢN', hdr_version: 'PHIÊN BẢN',
+                    hdr_radar: 'RADAR', hdr_status: 'TRẠNG THÁI', hdr_configs: 'CẤU HÌNH',
+                    desc_aimbot: 'Tự động nhắm mục tiêu kẻ địch.',
+                    desc_visuals: 'Xem vị trí của kẻ địch.',
+                    desc_weapon: 'Tính năng và hành vi vũ khí.',
+                    desc_misc: 'Tính năng bổ sung cho trò chơi.',
+                    desc_settings: 'Cấu hình tùy chọn giao diện.',
+                    desc_account: 'Thông tin về tài khoản của bạn.',
+                    desc_version: 'Thông tin bản dựng và phát hành.',
+                    desc_radar: 'Radar bản đồ nhỏ hiển thị kẻ địch.',
+                    desc_status: 'Thống kê hiệu suất và phiên trực tiếp.',
+                    desc_configs: 'Lưu và tải cấu hình của bạn.',
+                    version_tpl: 'Bản dựng này là phiên bản {v}, được phát triển vào {d} cho phiên bản trò chơi {g}.',
+                    login_sub: 'BẢN RIÊNG • V2.4.1',
+                    login_placeholder: 'Mật khẩu',
+                    login_btn: 'MỞ KHÓA',
+                    login_hint: 'Nhập mật khẩu để vào menu',
+                    login_error: 'Mật khẩu sai!',
+                    login_locked: 'Nhập sai quá nhiều lần. Thử lại sau {s} giây',
+                    login_ok: 'Đã mở khóa thành công',
+                    login_secure: 'TRUY CẬP AN TOÀN',
+                    login_enc: 'ĐÃ MÃ HÓA',
+                    sb_online: 'TRỰC TUYẾN',
+                    t_saved: 'Đã lưu cài đặt',
+                    t_restored: 'Đã khôi phục mặc định',
+                    t_welcome: 'Chào mừng trở lại, HaVanHuan',
+                    t_locked: 'Đã khóa menu',
+                    t_latest: 'Bạn đang dùng phiên bản mới nhất (2.4.1)',
+                    t_checking: 'Đang kiểm tra cập nhật...',
+                    t_key_set: 'Đã đặt phím menu: {k}',
+                    t_stats_reset: 'Đã đặt lại thống kê phiên',
+                    t_cfg_saved: 'Đã lưu cấu hình vào ô {n}',
+                    t_cfg_loaded: 'Đã tải cấu hình {n}',
+                    t_cfg_deleted: 'Đã xóa cấu hình {n}',
+                    t_cfg_empty: 'Ô {n} đang trống',
+                    t_copied: 'Đã sao chép cấu hình',
+                    t_import_ok: 'Nhập cấu hình thành công',
+                    t_import_bad: 'Dữ liệu cấu hình không hợp lệ'
+                },
+                3: { // Spanish
+                    tab_aimbot: 'Aimbot', tab_visuals: 'Visuales', tab_weapon: 'Armas', tab_misc: 'Extras',
+                    tab_settings: 'Ajustes', tab_account: 'Cuenta', tab_version: 'Versión',
+                    tab_radar: 'Radar', tab_status: 'Estado', tab_configs: 'Configs',
+                    hdr_aimbot: 'AIMBOT', hdr_visuals: 'VISUALES', hdr_weapon: 'ARMAS', hdr_misc: 'EXTRAS',
+                    hdr_settings: 'AJUSTES', hdr_account: 'CUENTA', hdr_version: 'VERSIÓN',
+                    hdr_radar: 'RADAR', hdr_status: 'ESTADO', hdr_configs: 'CONFIGS',
+                    desc_aimbot: 'Apuntar automáticamente a enemigos.',
+                    desc_visuals: 'Ver dónde están los enemigos.',
+                    desc_weapon: 'Funciones y comportamiento de armas.',
+                    desc_misc: 'Funciones adicionales de juego.',
+                    desc_settings: 'Configurar preferencias de interfaz.',
+                    desc_account: 'Información sobre tu cuenta.',
+                    desc_version: 'Información de compilación y versión.',
+                    desc_radar: 'Radar de minimapa con puntos de enemigos.',
+                    desc_status: 'Rendimiento y estadísticas de sesión en vivo.',
+                    desc_configs: 'Guarda y carga tus configuraciones.',
+                    version_tpl: 'Esta compilación es la versión {v}, desarrollada el {d} para la versión del juego {g}.',
+                    login_sub: 'BUILD PRIVADO • V2.4.1',
+                    login_placeholder: 'Contraseña',
+                    login_btn: 'DESBLOQUEAR',
+                    login_hint: 'Ingresa tu contraseña para acceder al menú',
+                    login_error: '¡Contraseña incorrecta!',
+                    login_locked: 'Demasiados intentos. Reintenta en {s}s',
+                    login_ok: 'Acceso concedido',
+                    login_secure: 'ACCESO SEGURO',
+                    login_enc: 'CIFRADO',
+                    sb_online: 'EN LÍNEA',
+                    t_saved: 'Ajustes guardados',
+                    t_restored: 'Valores restaurados',
+                    t_welcome: 'Bienvenido de nuevo, HaVanHuan',
+                    t_locked: 'Menú bloqueado',
+                    t_latest: 'Estás en la última versión (2.4.1)',
+                    t_checking: 'Buscando actualizaciones...',
+                    t_key_set: 'Tecla del menú: {k}',
+                    t_stats_reset: 'Estadísticas reiniciadas',
+                    t_cfg_saved: 'Config guardada en el slot {n}',
+                    t_cfg_loaded: 'Config {n} cargada',
+                    t_cfg_deleted: 'Config {n} eliminada',
+                    t_cfg_empty: 'El slot {n} está vacío',
+                    t_copied: 'Config copiada al portapapeles',
+                    t_import_ok: 'Config importada con éxito',
+                    t_import_bad: 'Datos de configuración no válidos'
+                }
+            };
+
+            const CHECKBOX_IDS = [
+                'chk_Aimbot', 'chk_Fov', 'chk_IgnoreBots', 'chk_IgnoreKnocked', 'chk_OnlyVisibleEnemies',
+                'chk_SilentAim', 'chk_AutoFire', 'chk_Prediction',
+                'chk_enableESP', 'chk_ESPBox', 'chk_ESPLine', 'chk_ESPName', 'chk_ESPDistance',
+                'chk_ESPHealth', 'chk_ESPSkeleton', 'chk_ESPHeadDot', 'chk_ESPWeapon', 'chk_Chams',
+                'chk_norecoil', 'chk_swapweapon', 'chk_NoSpread', 'chk_InstantSwitch', 'chk_AutoHeadshot',
+                'chk_forceHighFPS', 'chk_resetguest', 'chk_AntiAFK', 'chk_RapidFire',
+                'chk_StreamerMode', 'chk_GlowEffects', 'chk_Particles', 'chk_RadarEnable'
+            ];
+
+            const DEFAULTS = {
+                sel_AimMode: '1',
+                sel_AimTarget: '0',
+                sel_AimWhen: '1',
+                sel_Language: '0',
+                sel_ThemeColor: '0',
+                rng_AimbotFOV: '90.0',
+                rng_AimSpeed: '0.5',
+                rng_menuAlpha: '1.0',
+                rng_RadarRange: '250',
+                rng_RadarOpacity: '0.85'
+            };
+
+            const RANGE_FMT = {
+                rng_AimbotFOV: function (v) { return v.toFixed(1) + '×'; },
+                rng_AimSpeed: function (v) { return v.toFixed(1) + '×'; },
+                rng_menuAlpha: function (v) { return v.toFixed(1) + '×'; },
+                rng_RadarRange: function (v) { return Math.round(v) + 'm'; },
+                rng_RadarOpacity: function (v) { return v.toFixed(2) + '×'; }
+            };
+
+            const TOAST_ICONS = {
+                success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+                error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+                info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
+            };
+
+            function el(id) { return document.getElementById(id); }
+
+            /* ---- Original element refs ---- */
+            const menuWrapper = el('menuWrapper');
+            const contentHeader = el('contentHeader');
+            const selAimTarget = el('sel_AimTarget');
+            const selLanguage = el('sel_Language');
+            const selThemeColor = el('sel_ThemeColor');
+            const rngFOV = el('rng_AimbotFOV');
+            const rngSpeed = el('rng_AimSpeed');
+            const rngAlpha = el('rng_menuAlpha');
+            const btnSave = el('btn_SaveChanges');
+            const badgeSave = el('badge_Save');
+            const btnRestore = el('btn_RestoreDefaults');
+            const badgeRestore = el('badge_Restore');
+            const warningTooltip = el('warningTooltip');
+            const accountCountdown = el('accountCountdown');
+            const versionText = el('versionText');
+
+            /* ---- New element refs ---- */
+            const menuUI = el('menuUI');
+            const loginScreen = el('loginScreen');
+            const loginInner = el('loginInner');
+            const loginField = el('loginField');
+            const loginPassword = el('loginPassword');
+            const loginEye = el('loginEye');
+            const eyeOn = el('eyeOn');
+            const eyeOff = el('eyeOff');
+            const loginBtn = el('loginBtn');
+            const loginMsg = el('loginMsg');
+            const loginSuccess = el('loginSuccess');
+            const toastContainer = el('toastContainer');
+            const sbFps = el('sbFps');
+            const sbTime = el('sbTime');
+            const radarCanvas = el('radarCanvas');
+            const radarCount = el('radarCount');
+            const fpsChart = el('fpsChart');
+            const statFps = el('statFps');
+            const statPing = el('statPing');
+            const statPlayers = el('statPlayers');
+            const statUptime = el('statUptime');
+            const statRes = el('statRes');
+            const statMem = el('statMem');
+            const memFill = el('memFill');
+            const subFill = el('subFill');
+            const swatchGrid = el('swatchGrid');
+            const cfgList = el('cfgList');
+            const kbBtn = el('kbBtn');
+            const kbVal = el('kbVal');
+            const btnMinimize = el('btnMinimize');
+            const btnLock = el('btnLock');
+            const btnLockMenu = el('btn_LockMenu');
+            const btnCheckUpdate = el('btn_CheckUpdate');
+            const btnResetStats = el('btn_ResetStats');
+            const btnExportCfg = el('btn_ExportCfg');
+            const btnImportCfg = el('btn_ImportCfg');
+            const chkGlowEffects = el('chk_GlowEffects');
+            const chkParticles = el('chk_Particles');
+            const chkRadarEnable = el('chk_RadarEnable');
+            const rngRadarRange = el('rng_RadarRange');
+            const rngRadarOpacity = el('rng_RadarOpacity');
+            const particleCanvas = el('particleCanvas');
+
+            /* ---- State ---- */
+            let currentScale = 1.0;
+            let offsetX = 0;
+            let offsetY = 0;
+            let isDragging = false;
+            let dragStartX = 0;
+            let dragStartY = 0;
+            let startOffsetX = 0;
+            let startOffsetY = 0;
+            let lastDragDist = 0;
+            let subscriptionSeconds = (29 * 86400) + (23 * 3600) + (59 * 60) + 59;
+            let unlocked = false;
+            let activePanel = 0;
+            let attempts = 0;
+            let lockUntil = 0;
+            let lockTimer = null;
+            let menuKey = 'F2';
+            let listeningKey = false;
+            let sessionStart = Date.now();
+            let particlesOn = true;
+            let accentCache = '#cc80ff';
+            let fpsSamples = [];
+            let fpsSmoothed = 60;
+            let frameCount = 0;
+            let ping = 24;
+            let playersOnline = 1204553;
+            let memoryPct = 36;
+            let cpuPct = 28;
+            const RAM_TOTAL_GB = 6.0;
+            const CPU_MAX_GHZ = 3.2;
+            const radar = { angle: 0, blips: [] };
+            const particles = [];
+
+            /* ================= i18n helper + toasts ================= */
+            function tt(key, vars) {
+                const dict = I18N[parseInt(selLanguage.value, 10) || 0] || I18N[0];
+                let s = dict[key] || I18N[0][key] || key;
+                if (vars) {
+                    Object.keys(vars).forEach(function (k) {
+                        s = s.split('{' + k + '}').join(vars[k]);
+                    });
+                }
+                return s;
+            }
+
+            function toast(text, type) {
+                if (!toastContainer) return;
+                const box = document.createElement('div');
+                box.className = 'toast ' + (type || 'info');
+                box.innerHTML = TOAST_ICONS[type] || TOAST_ICONS.info;
+                const span = document.createElement('span');
+                span.textContent = text;
+                box.appendChild(span);
+                toastContainer.appendChild(box);
+                while (toastContainer.children.length > 3) {
+                    toastContainer.removeChild(toastContainer.firstChild);
+                }
+                setTimeout(function () {
+                    box.classList.add('out');
+                    setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 260);
+                }, 2200);
+            }
+
+            /* ================= Original helpers (kept, generalized where needed) ================= */
+            function applyTransform() {
+                menuWrapper.style.transform = 'translate3d(' + offsetX + 'px, ' + offsetY + 'px, 0) scale(' + currentScale + ')';
+            }
+
+            function fitToScreen(resetDrag) {
+                const vw = window.innerWidth || document.documentElement.clientWidth;
+                const vh = window.innerHeight || document.documentElement.clientHeight;
+                if (vw < 445 || vh < 360) {
+                    currentScale = Math.max(0.45, Math.min(1, (vw - 16) / MENU_W, (vh - 16) / MENU_H));
+                } else {
+                    currentScale = 1.0;
+                }
+                if (resetDrag) {
+                    offsetX = 0;
+                    offsetY = 0;
+                }
+                applyTransform();
+            }
+
+            function updateSliderFill(rangeEl) {
+                const min = parseFloat(rangeEl.min);
+                const max = parseFloat(rangeEl.max);
+                const val = parseFloat(rangeEl.value);
+                const pct = ((val - min) / (max - min)) * 100;
+                rangeEl.style.background = 'linear-gradient(to right, var(--accent) 0%, var(--accent) ' + pct + '%, #262626 ' + pct + '%, #262626 100%)';
+            }
+
+            function syncSliders() {
+                Object.keys(RANGE_FMT).forEach(function (id) {
+                    const rangeEl = el(id);
+                    const label = el(id.replace('rng_', 'val_'));
+                    if (rangeEl && label) {
+                        label.textContent = RANGE_FMT[id](parseFloat(rangeEl.value));
+                        updateSliderFill(rangeEl);
+                    }
+                });
+                menuWrapper.style.opacity = rngAlpha.value;
+            }
+
+            function syncSwatches() {
+                if (!swatchGrid) return;
+                const idx = parseInt(selThemeColor.value, 10) || 0;
+                Array.prototype.forEach.call(swatchGrid.children, function (s, i) {
+                    s.classList.toggle('active', i === idx);
+                });
+            }
+
+            function syncThemeColor() {
+                const idx = parseInt(selThemeColor.value, 10) || 0;
+                const hex = THEME_HEX[idx] || THEME_HEX[0];
+                document.documentElement.style.setProperty('--accent', hex);
+                accentCache = hex;
+                syncSwatches();
+            }
+
+            function syncTargetBoneWarn() {
+                const isHead = selAimTarget.value === '0';
+                const warnBtn = el('targetBoneWarn');
+                if (warnBtn) warnBtn.classList.toggle('hidden', !isHead);
+                selAimTarget.classList.toggle('has-warn', isHead);
+                if (!isHead) warningTooltip.classList.remove('show');
+            }
+
+            function syncLanguage() {
+                const langIdx = parseInt(selLanguage.value, 10) || 0;
+                const dict = I18N[langIdx] || I18N[0];
+                document.querySelectorAll('[data-i18n]').forEach(function (node) {
+                    const key = node.getAttribute('data-i18n');
+                    if (dict[key]) node.textContent = dict[key];
+                });
+                document.querySelectorAll('[data-i18n-ph]').forEach(function (node) {
+                    const key = node.getAttribute('data-i18n-ph');
+                    if (dict[key]) node.setAttribute('placeholder', dict[key]);
+                });
+                versionText.innerHTML = dict.version_tpl
+                    .replace('{v}', '<span class="accent-text">2.4.1</span>')
+                    .replace('{d}', '<span class="accent-text">December 20 2026 00:25:00</span>')
+                    .replace('{g}', '<span class="accent-text">1.114.X</span>');
+            }
+
+            function flashBadge(badgeEl) {
+                badgeEl.classList.add('show');
+                clearTimeout(badgeEl._timer);
+                badgeEl._timer = setTimeout(function () {
+                    badgeEl.classList.remove('show');
+                }, 1500);
+            }
+
+            function snapshotState() {
+                const data = {};
+                CHECKBOX_IDS.forEach(function (id) {
+                    const node = el(id);
+                    if (node) data[id] = node.checked;
+                });
+                Object.keys(DEFAULTS).forEach(function (id) {
+                    const node = el(id);
+                    if (node) data[id] = node.value;
+                });
+                return data;
+            }
+
+            function saveState() {
+                const data = snapshotState();
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+                } catch (e) {}
+                flashBadge(badgeSave);
+                toast(tt('t_saved'), 'success');
+            }
+
+            function loadState() {
+                let raw = null;
+                try {
+                    raw = localStorage.getItem(STORAGE_KEY);
+                } catch (e) {}
+                if (!raw) return;
+                try {
+                    const data = JSON.parse(raw);
+                    CHECKBOX_IDS.forEach(function (id) {
+                        const node = el(id);
+                        if (node && typeof data[id] === 'boolean') node.checked = data[id];
+                    });
+                    Object.keys(DEFAULTS).forEach(function (id) {
+                        const node = el(id);
+                        if (node && data[id] !== undefined) node.value = data[id];
+                    });
+                } catch (e) {}
+            }
+
+            function applyState(data) {
+                if (!data) return;
+                CHECKBOX_IDS.forEach(function (id) {
+                    const node = el(id);
+                    if (node && typeof data[id] === 'boolean') node.checked = data[id];
+                });
+                Object.keys(DEFAULTS).forEach(function (id) {
+                    const node = el(id);
+                    if (node && data[id] !== undefined) node.value = data[id];
+                });
+                syncThemeColor();
+                syncLanguage();
+                syncTargetBoneWarn();
+                syncSliders();
+                applyFxClasses();
+            }
+
+            function restoreDefaults() {
+                CHECKBOX_IDS.forEach(function (id) {
+                    const node = el(id);
+                    if (node) node.checked = false;
+                });
+                Object.keys(DEFAULTS).forEach(function (id) {
+                    const node = el(id);
+                    if (node) node.value = DEFAULTS[id];
+                });
+                // FX pack defaults back to ON
+                if (chkGlowEffects) chkGlowEffects.checked = true;
+                if (chkParticles) chkParticles.checked = true;
+                try {
+                    localStorage.removeItem(STORAGE_KEY);
+                } catch (e) {}
+                syncThemeColor();
+                syncLanguage();
+                syncTargetBoneWarn();
+                syncSliders();
+                applyFxClasses();
+                flashBadge(badgeRestore);
+                toast(tt('t_restored'), 'info');
+            }
+
+            function formatCountdown(sec) {
+                const d = Math.floor(sec / 86400);
+                const h = Math.floor((sec % 86400) / 3600);
+                const m = Math.floor((sec % 3600) / 60);
+                const s = sec % 60;
+                const parts = [];
+                if (d > 0) parts.push(d + ' ' + (d === 1 ? 'day' : 'days'));
+                if (h > 0) parts.push(h + ' ' + (h === 1 ? 'hour' : 'hours'));
+                if (m > 0) parts.push(m + ' ' + (m === 1 ? 'minute' : 'minutes'));
+                if (s > 0 || parts.length === 0) parts.push(s + ' ' + (s === 1 ? 'second' : 'seconds'));
+                return parts.join(', ');
+            }
+
+            /* ================= Warning tooltip (generalized for all warn buttons) ================= */
+            let warnTimer = null;
+            function showWarning(btn) {
+                const rect = btn.getBoundingClientRect();
+                warningTooltip.style.left = Math.max(8, rect.left + rect.width / 2 - warningTooltip.offsetWidth / 2) + 'px';
+                warningTooltip.style.top = Math.max(8, rect.top - warningTooltip.offsetHeight - 6) + 'px';
+                warningTooltip.classList.add('show');
+                clearTimeout(warnTimer);
+                warnTimer = setTimeout(function () {
+                    warningTooltip.classList.remove('show');
+                }, 1600);
+            }
+
+            document.querySelectorAll('.warn-btn').forEach(function (btn) {
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showWarning(btn);
+                });
+                btn.addEventListener('mouseenter', function () { showWarning(btn); });
+                btn.addEventListener('mouseleave', function () { warningTooltip.classList.remove('show'); });
+            });
+
+            /* ================= Login gate ================= */
+            function setLoginMsg(text, ok) {
+                loginMsg.textContent = text;
+                loginMsg.classList.toggle('ok', !!ok);
+                loginMsg.classList.add('show');
+            }
+
+            function tryUnlock() {
+                if (unlocked) return;
+                if (Date.now() < lockUntil) return;
+                const val = (loginPassword.value || '').trim();
+                if (val === ACCESS_PASSWORD) {
+                    unlocked = true;
+                    attempts = 0;
+                    loginBtn.disabled = true;
+                    loginBtn.classList.add('unlocking');
+                    loginPassword.disabled = true;
+                    loginField.classList.remove('error');
+                    setLoginMsg(tt('login_ok'), true);
+                    loginSuccess.classList.add('show');
+                    setTimeout(function () {
+                        loginScreen.classList.add('out');
+                        menuUI.classList.add('reveal');
+                        sessionStart = Date.now();
+                        toast(tt('t_welcome'), 'success');
+                        setTimeout(function () {
+                            loginScreen.style.display = 'none';
+                            loginSuccess.classList.remove('show');
+                            loginBtn.disabled = false;
+                            loginBtn.classList.remove('unlocking');
+                            loginPassword.disabled = false;
+                            loginPassword.value = '';
+                            loginMsg.classList.remove('show');
+                        }, 500);
+                    }, 650);
+                } else {
+                    attempts++;
+                    loginField.classList.add('error');
+                    loginInner.classList.remove('shake');
+                    void loginInner.offsetWidth; /* restart animation */
+                    loginInner.classList.add('shake');
+                    setLoginMsg(tt('login_error') + '  (' + attempts + '/' + MAX_ATTEMPTS + ')', false);
+                    setTimeout(function () { loginField.classList.remove('error'); }, 900);
+                    if (attempts >= MAX_ATTEMPTS) startLockout();
+                }
+            }
+
+            function startLockout() {
+                lockUntil = Date.now() + LOCKOUT_SECONDS * 1000;
+                loginBtn.disabled = true;
+                loginPassword.disabled = true;
+                clearInterval(lockTimer);
+                let remain = LOCKOUT_SECONDS;
+                function tick() {
+                    if (remain <= 0) {
+                        clearInterval(lockTimer);
+                        attempts = 0;
+                        loginBtn.disabled = false;
+                        loginPassword.disabled = false;
+                        loginMsg.classList.remove('show');
+                        return;
+                    }
+                    setLoginMsg(tt('login_locked', { s: remain }), false);
+                    remain--;
+                }
+                tick();
+                lockTimer = setInterval(tick, 1000);
+            }
+
+            function lockMenu() {
+                if (!unlocked) return;
+                unlocked = false;
+                menuUI.classList.remove('reveal');
+                loginScreen.style.display = '';
+                loginScreen.classList.remove('out');
+                loginMsg.classList.remove('show');
+                loginField.classList.remove('error');
+                loginPassword.value = '';
+                loginPassword.disabled = false;
+                loginBtn.disabled = false;
+                loginBtn.classList.remove('unlocking');
+                toast(tt('t_locked'), 'info');
+            }
+
+            loginBtn.addEventListener('click', tryUnlock);
+            loginPassword.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter') { e.preventDefault(); tryUnlock(); }
+            });
+            loginEye.addEventListener('click', function () {
+                const show = loginPassword.type === 'password';
+                loginPassword.type = show ? 'text' : 'password';
+                eyeOn.style.display = show ? 'none' : '';
+                eyeOff.style.display = show ? '' : 'none';
+            });
+
+            /* ================= FX pack (glow + particles + ripple) ================= */
+            function applyFxClasses() {
+                if (chkGlowEffects) document.body.classList.toggle('fx-glow', chkGlowEffects.checked);
+                if (chkParticles) particlesOn = chkParticles.checked;
+            }
+            chkGlowEffects.addEventListener('change', applyFxClasses);
+            chkParticles.addEventListener('change', applyFxClasses);
+
+            function hexToRgba(hex, a) {
+                const h = hex.replace('#', '');
+                const r = parseInt(h.substring(0, 2), 16);
+                const g = parseInt(h.substring(2, 4), 16);
+                const b = parseInt(h.substring(4, 6), 16);
+                return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+            }
+
+            const pCtx = particleCanvas ? particleCanvas.getContext('2d') : null;
+            function resizeParticleCanvas() {
+                if (!particleCanvas) return;
+                const dpr = Math.min(2, window.devicePixelRatio || 1);
+                particleCanvas.width = Math.round(window.innerWidth * dpr);
+                particleCanvas.height = Math.round(window.innerHeight * dpr);
+                if (pCtx) pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function initParticles() {
+                particles.length = 0;
+                for (let i = 0; i < 46; i++) {
+                    particles.push({
+                        x: Math.random(),
+                        y: Math.random(),
+                        r: 0.5 + Math.random() * 1.4,
+                        vx: (Math.random() - 0.5) * 0.014,
+                        vy: (Math.random() - 0.5) * 0.014,
+                        ph: Math.random() * Math.PI * 2,
+                        sp: 0.4 + Math.random() * 1.3
+                    });
+                }
+                resizeParticleCanvas();
+            }
+
+            function drawParticles(t) {
+                if (!pCtx) return;
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                pCtx.clearRect(0, 0, w, h);
+                for (let i = 0; i < particles.length; i++) {
+                    const p = particles[i];
+                    p.x += p.vx / 60;
+                    p.y += p.vy / 60;
+                    if (p.x < -0.02) p.x = 1.02; else if (p.x > 1.02) p.x = -0.02;
+                    if (p.y < -0.02) p.y = 1.02; else if (p.y > 1.02) p.y = -0.02;
+                    const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * p.sp + p.ph));
+                    pCtx.beginPath();
+                    pCtx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
+                    pCtx.fillStyle = hexToRgba(accentCache, 0.3 * tw);
+                    pCtx.fill();
+                }
+            }
+
+            /* Ripple on buttons */
+            document.addEventListener('pointerdown', function (e) {
+                const host = e.target.closest('.action-btn, .tab-bg, .login-btn, .cfg-btn, .keybind-btn, .hdr-btn');
+                if (!host) return;
+                const r = host.getBoundingClientRect();
+                const d = Math.max(r.width, r.height) * 1.1;
+                const s = document.createElement('span');
+                s.className = 'ripple';
+                s.style.width = s.style.height = d + 'px';
+                s.style.left = (e.clientX - r.left - d / 2) + 'px';
+                s.style.top = (e.clientY - r.top - d / 2) + 'px';
+                host.appendChild(s);
+                s.addEventListener('animationend', function () { if (s.parentNode) s.parentNode.removeChild(s); });
+            });
+
+            /* ================= Radar ================= */
+            for (let i = 0; i < 6; i++) {
+                radar.blips.push({
+                    ang: Math.random() * Math.PI * 2,
+                    dist: 0.22 + Math.random() * 0.6,
+                    va: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.22),
+                    vd: (Math.random() < 0.5 ? -1 : 1) * (0.015 + Math.random() * 0.05),
+                    size: 1.8 + Math.random() * 1.5
+                });
+            }
+
+            function angDist(a, b) {
+                let d = (a - b) % (Math.PI * 2);
+                if (d < 0) d += Math.PI * 2;
+                return Math.min(d, Math.PI * 2 - d);
+            }
+
+            function sizeCanvas(cv) {
+                const dpr = Math.min(2, window.devicePixelRatio || 1);
+                const w = cv.clientWidth;
+                const h = cv.clientHeight;
+                if (!w || !h) return false;
+                const tw = Math.round(w * dpr);
+                const th = Math.round(h * dpr);
+                if (cv.width !== tw || cv.height !== th) { cv.width = tw; cv.height = th; }
+                cv.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+                return true;
+            }
+
+            function drawRadar(dt) {
+                if (!radarCanvas || !sizeCanvas(radarCanvas)) return;
+                const ctx = radarCanvas.getContext('2d');
+                const w = radarCanvas.clientWidth;
+                const h = radarCanvas.clientHeight;
+                const cx = w / 2;
+                const cy = h / 2;
+                const R = Math.min(w, h) / 2 - 12;
+                const enabled = chkRadarEnable.checked;
+                const alpha = parseFloat(rngRadarOpacity.value);
+                ctx.clearRect(0, 0, w, h);
+                ctx.globalAlpha = alpha;
+
+                /* range rings */
+                ctx.lineWidth = 1;
+                [0.34, 0.67].forEach(function (k) {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, R * k, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+                    ctx.stroke();
+                });
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, 0, Math.PI * 2);
+                ctx.strokeStyle = hexToRgba(accentCache, 0.3);
+                ctx.stroke();
+
+                /* cross lines */
+                ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+                ctx.beginPath();
+                ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy);
+                ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R);
+                ctx.stroke();
+
+                /* ticks */
+                for (let t = 0; t < 24; t++) {
+                    const a = (t / 24) * Math.PI * 2;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(a) * (R - 3), cy + Math.sin(a) * (R - 3));
+                    ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+                    ctx.stroke();
+                }
+
+                if (enabled) {
+                    radar.angle = (radar.angle + dt * 1.5) % (Math.PI * 2);
+                    /* sweep trail */
+                    for (let i = 0; i < 30; i++) {
+                        const a = radar.angle - i * 0.03;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+                        ctx.strokeStyle = hexToRgba(accentCache, (1 - i / 30) * 0.22);
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+                    /* enemy blips */
+                    let count = 0;
+                    radar.blips.forEach(function (b) {
+                        b.ang += b.va * dt;
+                        b.dist += b.vd * dt;
+                        if (b.dist > 0.88) { b.dist = 0.88; b.vd = -Math.abs(b.vd); }
+                        if (b.dist < 0.18) { b.dist = 0.18; b.vd = Math.abs(b.vd); }
+                        const bx = cx + Math.cos(b.ang) * b.dist * R;
+                        const by = cy + Math.sin(b.ang) * b.dist * R;
+                        const boost = Math.max(0, 1 - angDist(radar.angle, b.ang) / 1.2);
+                        const a2 = 0.3 + boost * 0.7;
+                        ctx.beginPath();
+                        ctx.arc(bx, by, b.size, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(255,77,77,' + a2.toFixed(3) + ')';
+                        ctx.shadowColor = 'rgba(255,77,77,0.9)';
+                        ctx.shadowBlur = 4 + boost * 10;
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+                        count++;
+                    });
+                    /* player marker */
+                    ctx.fillStyle = accentCache;
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy - 6);
+                    ctx.lineTo(cx - 4.5, cy + 4);
+                    ctx.lineTo(cx + 4.5, cy + 4);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 1.6, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                    radarCount.textContent = 'ENEMIES: ' + count + '  •  RANGE: ' + Math.round(parseFloat(rngRadarRange.value)) + 'm';
+                } else {
+                    ctx.globalAlpha = 1;
+                    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+                    ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('RADAR OFF', cx, cy);
+                    radarCount.textContent = 'RADAR DISABLED';
+                }
+                ctx.globalAlpha = 1;
+            }
+
+            /* ================= Live status chart ================= */
+            function drawChart() {
+                if (!fpsChart || !sizeCanvas(fpsChart)) return;
+                const ctx = fpsChart.getContext('2d');
+                const w = fpsChart.clientWidth;
+                const h = fpsChart.clientHeight;
+                ctx.clearRect(0, 0, w, h);
+
+                /* grid + labels (fixed 0..130 scale) */
+                ctx.font = '8px -apple-system, BlinkMacSystemFont, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'bottom';
+                [0, 30, 60, 90, 120].forEach(function (v) {
+                    const y = h - 3 - (v / 130) * (h - 6);
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(w, y);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+                    ctx.fillText(String(v), 3, y - 1);
+                });
+
+                const samples = fpsSamples.slice(-64);
+                if (samples.length < 2) return;
+                const step = w / 63;
+                ctx.beginPath();
+                for (let i = 0; i < samples.length; i++) {
+                    const x = w - (samples.length - 1 - i) * step;
+                    const y = h - 3 - (Math.min(samples[i], 125) / 130) * (h - 6);
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.strokeStyle = accentCache;
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+                /* fill under the line */
+                const lastX = w;
+                const firstX = w - (samples.length - 1) * step;
+                ctx.lineTo(lastX, h);
+                ctx.lineTo(firstX, h);
+                ctx.closePath();
+                const grad = ctx.createLinearGradient(0, 0, 0, h);
+                grad.addColorStop(0, hexToRgba(accentCache, 0.25));
+                grad.addColorStop(1, hexToRgba(accentCache, 0));
+                ctx.fillStyle = grad;
+                ctx.fill();
+                /* live dot */
+                const lastY = h - 3 - (Math.min(samples[samples.length - 1], 125) / 130) * (h - 6);
+                ctx.beginPath();
+                ctx.arc(w - 3.5, lastY, 2.4, 0, Math.PI * 2);
+                ctx.fillStyle = accentCache;
+                ctx.shadowColor = accentCache;
+                ctx.shadowBlur = 6;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            function fmtUptime(ms) {
+                const s = Math.floor(ms / 1000);
+                const hh = Math.floor(s / 3600);
+                const mm = Math.floor((s % 3600) / 60);
+                const ss = s % 60;
+                function p(n) { return (n < 10 ? '0' : '') + n; }
+                return (hh > 0 ? p(hh) + ':' : '') + p(mm) + ':' + p(ss);
+            }
+
+            /* ================= Master animation loop ================= */
+            let lastFrame = performance.now();
+            function masterLoop(now) {
+                const dt = Math.min(0.05, (now - lastFrame) / 1000) || 0.016;
+                lastFrame = now;
+                const fps = 1 / dt;
+                fpsSmoothed = fpsSmoothed * 0.92 + fps * 0.08;
+                fpsSamples.push(fps);
+                if (fpsSamples.length > 240) fpsSamples.shift();
+                frameCount++;
+                if (frameCount % 30 === 0) {
+                    const v = Math.round(fpsSmoothed);
+                    if (sbFps) sbFps.textContent = v;
+                    if (statFps && activePanel === 8) statFps.textContent = v;
+                }
+                if (particlesOn && !document.hidden) drawParticles(now / 1000);
+                if (unlocked && activePanel === 7) drawRadar(dt);
+                if (unlocked && activePanel === 8 && frameCount % 6 === 0) drawChart();
+                requestAnimationFrame(masterLoop);
+            }
+
+            /* ================= Config slots ================= */
+            function getSlots() {
+                try { return JSON.parse(localStorage.getItem(CFG_SLOTS_KEY)) || {}; } catch (e) { return {}; }
+            }
+            function setSlots(s) {
+                try { localStorage.setItem(CFG_SLOTS_KEY, JSON.stringify(s)); } catch (e) {}
+            }
+            function fmtSlotDate(ts) {
+                const d = new Date(ts);
+                const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                function p(n) { return (n < 10 ? '0' : '') + n; }
+                return M[d.getMonth()] + ' ' + d.getDate() + ' ' + d.getFullYear() + ' • ' + p(d.getHours()) + ':' + p(d.getMinutes());
+            }
+            function renderSlots() {
+                const slots = getSlots();
+                [1, 2, 3].forEach(function (n) {
+                    const node = el('cfgTime' + n);
+                    const row = el('cfgRow' + n);
+                    if (node) node.textContent = slots[n] ? fmtSlotDate(slots[n].ts) : 'Empty';
+                    if (row) row.classList.toggle('empty', !slots[n]);
+                });
+            }
+
+            cfgList.addEventListener('click', function (e) {
+                const btn = e.target.closest('.cfg-btn');
+                if (!btn) return;
+                const slot = parseInt(btn.getAttribute('data-slot'), 10);
+                const act = btn.getAttribute('data-act');
+                const slots = getSlots();
+                if (act === 'save') {
+                    slots[slot] = { ts: Date.now(), data: snapshotState() };
+                    setSlots(slots);
+                    renderSlots();
+                    toast(tt('t_cfg_saved', { n: slot }), 'success');
+                } else if (act === 'load') {
+                    if (slots[slot] && slots[slot].data) {
+                        applyState(slots[slot].data);
+                        toast(tt('t_cfg_loaded', { n: slot }), 'success');
+                    } else {
+                        toast(tt('t_cfg_empty', { n: slot }), 'error');
+                    }
+                } else if (act === 'del') {
+                    if (slots[slot]) {
+                        delete slots[slot];
+                        setSlots(slots);
+                        renderSlots();
+                        toast(tt('t_cfg_deleted', { n: slot }), 'info');
+                    } else {
+                        toast(tt('t_cfg_empty', { n: slot }), 'error');
+                    }
+                }
+            });
+
+            function fallbackCopy(txt, okMsg) {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    toast(okMsg, 'success');
+                } catch (err) {
+                    toast('Copy failed', 'error');
+                }
+                document.body.removeChild(ta);
+            }
+
+            btnExportCfg.addEventListener('click', function () {
+                const json = JSON.stringify(snapshotState());
+                const okMsg = tt('t_copied');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(json).then(function () {
+                        toast(okMsg, 'success');
+                    }, function () { fallbackCopy(json, okMsg); });
+                } else {
+                    fallbackCopy(json, okMsg);
+                }
+            });
+
+            btnImportCfg.addEventListener('click', function () {
+                let raw = null;
+                try { raw = prompt('Paste config JSON:'); } catch (e) { raw = null; }
+                if (!raw) return;
+                try {
+                    const data = JSON.parse(raw);
+                    applyState(data);
+                    toast(tt('t_import_ok'), 'success');
+                } catch (e) {
+                    toast(tt('t_import_bad'), 'error');
+                }
+            });
+
+            /* ================= Theme swatches ================= */
+            function buildSwatches() {
+                THEME_HEX.forEach(function (hex, idx) {
+                    const s = document.createElement('button');
+                    s.type = 'button';
+                    s.className = 'swatch';
+                    s.style.background = hex;
+                    s.title = 'Theme ' + (idx + 1);
+                    s.addEventListener('click', function () {
+                        selThemeColor.value = String(idx);
+                        syncThemeColor();
+                    });
+                    swatchGrid.appendChild(s);
+                });
+            }
+
+            /* ================= Menu key (keybind) ================= */
+            try { menuKey = localStorage.getItem(MENU_KEY_STORE) || 'F2'; } catch (e) { menuKey = 'F2'; }
+            function updateKbLabel() {
+                kbVal.textContent = listeningKey ? '[ ... ]' : '[ ' + menuKey + ' ]';
+            }
+            kbBtn.addEventListener('click', function () {
+                listeningKey = true;
+                kbBtn.classList.add('listening');
+                updateKbLabel();
+            });
+            window.addEventListener('keydown', function (e) {
+                if (listeningKey) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (e.key !== 'Escape') {
+                        menuKey = e.key.length === 1 ? e.key.toUpperCase() : (e.key === ' ' ? 'SPACE' : e.key);
+                        try { localStorage.setItem(MENU_KEY_STORE, menuKey); } catch (err) {}
+                        toast(tt('t_key_set', { k: menuKey }), 'success');
+                    }
+                    listeningKey = false;
+                    kbBtn.classList.remove('listening');
+                    updateKbLabel();
+                    return;
+                }
+                const tag = (e.target && e.target.tagName) || '';
+                if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+                if (e.key === menuKey) {
+                    e.preventDefault();
+                    toggleMinimize();
+                }
+            }, true);
+
+            /* ================= Minimize + lock ================= */
+            function toggleMinimize() {
+                menuWrapper.classList.toggle('minimized');
+            }
+            btnMinimize.addEventListener('click', toggleMinimize);
+            btnLock.addEventListener('click', lockMenu);
+            btnLockMenu.addEventListener('click', lockMenu);
+            contentHeader.addEventListener('dblclick', function () {
+                if (lastDragDist < 6) toggleMinimize();
+            });
+
+            /* ================= Check updates + reset stats ================= */
+            btnCheckUpdate.addEventListener('click', function () {
+                if (btnCheckUpdate.disabled) return;
+                btnCheckUpdate.disabled = true;
+                const icon = btnCheckUpdate.querySelector('.action-icon svg');
+                const label = btnCheckUpdate.querySelector('.action-text');
+                const old = label.textContent;
+                if (icon) icon.classList.add('spin');
+                label.textContent = tt('t_checking');
+                setTimeout(function () {
+                    btnCheckUpdate.disabled = false;
+                    if (icon) icon.classList.remove('spin');
+                    label.textContent = old;
+                    toast(tt('t_latest'), 'success');
+                }, 1500);
+            });
+
+            btnResetStats.addEventListener('click', function () {
+                fpsSamples = [];
+                fpsSmoothed = 60;
+                ping = 24;
+                playersOnline = 1204553;
+                memoryPct = 36;
+                cpuPct = 28;
+                sessionStart = Date.now();
+                toast(tt('t_stats_reset'), 'info');
+            });
+
+            /* ================= Tab tracking ================= */
+            document.querySelectorAll('input[name="menu-tab"]').forEach(function (r) {
+                r.addEventListener('change', function () {
+                    activePanel = parseInt(this.id.split('-')[1], 10) || 0;
+                });
+            });
+
+            /* ================= Control event listeners (original) ================= */
+            rngFOV.addEventListener('input', syncSliders);
+            rngSpeed.addEventListener('input', syncSliders);
+            rngAlpha.addEventListener('input', syncSliders);
+            rngRadarRange.addEventListener('input', syncSliders);
+            rngRadarOpacity.addEventListener('input', syncSliders);
+            selThemeColor.addEventListener('change', syncThemeColor);
+            selLanguage.addEventListener('change', syncLanguage);
+            selAimTarget.addEventListener('change', syncTargetBoneWarn);
+            btnSave.addEventListener('click', saveState);
+            btnRestore.addEventListener('click', restoreDefaults);
+
+            /* ================= Live Account countdown (original) + sub bar ================= */
+            setInterval(function () {
+                if (subscriptionSeconds > 0) subscriptionSeconds--;
+                accountCountdown.innerHTML = 'Subscription expires in: <span class="accent-text">' + formatCountdown(subscriptionSeconds) + '</span>';
+                if (subFill) subFill.style.width = (subscriptionSeconds / (30 * 86400) * 100).toFixed(3) + '%';
+            }, 1000);
+
+            /* ================= Status bar: clock + live stats ================= */
+            function pad2(n) { return (n < 10 ? '0' : '') + n; }
+            setInterval(function () {
+                const d = new Date();
+                if (sbTime) sbTime.textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+                if (activePanel === 8 && statUptime) statUptime.textContent = fmtUptime(Date.now() - sessionStart);
+                if (activePanel === 8 && statRes) statRes.textContent = window.innerWidth + ' × ' + window.innerHeight;
+            }, 1000);
+            setInterval(function () {
+                ping = Math.max(14, Math.min(58, ping + (Math.random() - 0.5) * 7));
+                playersOnline += Math.round((Math.random() - 0.45) * 37);
+                memoryPct = Math.max(22, Math.min(72, memoryPct + (Math.random() - 0.5) * 2.4));
+                cpuPct = Math.max(6, Math.min(94, cpuPct + (Math.random() - 0.48) * 11));
+
+                /* ---- hardware monitor: load class by usage ---- */
+                function hwCls(p) { return p >= 85 ? 'crit' : (p >= 60 ? 'warn' : ''); }
+                function setHwBar(fillEl, pct) {
+                    if (!fillEl) return;
+                    fillEl.style.width = pct + '%';
+                    fillEl.classList.remove('warn', 'crit');
+                    const c = hwCls(pct);
+                    if (c) fillEl.classList.add(c);
+                }
+                function setHwText(el, pct) {
+                    if (!el) return;
+                    el.classList.remove('warn', 'crit');
+                    const c = hwCls(pct);
+                    if (c) el.classList.add(c);
+                }
+                /* status-bar mini gauges (always visible) */
+                setHwBar(el('sbCpuFill'), cpuPct);
+                setHwBar(el('sbRamFill'), memoryPct);
+                const sbCpuNum = el('sbCpuNum'), sbRamNum = el('sbRamNum');
+                if (sbCpuNum) { sbCpuNum.textContent = Math.round(cpuPct) + '%'; setHwText(sbCpuNum, cpuPct); }
+                if (sbRamNum) { sbRamNum.textContent = Math.round(memoryPct) + '%'; setHwText(sbRamNum, memoryPct); }
+                /* status-tab hardware card */
+                setHwBar(el('hwCpuFill'), cpuPct);
+                setHwBar(el('hwRamFill'), memoryPct);
+                const hwCpuVal = el('hwCpuVal'), hwRamVal = el('hwRamVal');
+                const hwCpuSub = el('hwCpuSub'), hwRamSub = el('hwRamSub');
+                const hwCpuIco = el('hwCpuIco'), hwRamIco = el('hwRamIco');
+                if (hwCpuVal) { hwCpuVal.textContent = Math.round(cpuPct) + '%'; setHwText(hwCpuVal, cpuPct); }
+                if (hwRamVal) { hwRamVal.textContent = Math.round(memoryPct) + '%'; setHwText(hwRamVal, memoryPct); }
+                if (hwCpuSub) hwCpuSub.textContent = (0.8 + (cpuPct / 100) * (CPU_MAX_GHZ - 0.8)).toFixed(1) + ' GHz';
+                if (hwRamSub) hwRamSub.textContent = (memoryPct / 100 * RAM_TOTAL_GB).toFixed(1) + ' / ' + RAM_TOTAL_GB.toFixed(1) + ' GB';
+                if (hwCpuIco) setHwText(hwCpuIco, cpuPct);
+                if (hwRamIco) setHwText(hwRamIco, memoryPct);
+
+                if (activePanel === 8) {
+                    if (statPing) statPing.textContent = Math.round(ping) + ' ms';
+                    if (statPlayers) statPlayers.textContent = playersOnline.toLocaleString('en-US');
+                    if (statMem) statMem.textContent = Math.round(memoryPct) + '%';
+                    if (memFill) memFill.style.width = memoryPct + '%';
+                }
+            }, 900);
+
+            /* ================= Smooth Header Dragging (Mouse & Touch, now clamped) ================= */
+            function startDrag(e) {
+                isDragging = true;
+                lastDragDist = 0;
+                dragStartX = e.touches ? e.touches[0].clientX : e.clientX;
+                dragStartY = e.touches ? e.touches[0].clientY : e.clientY;
+                startOffsetX = offsetX;
+                startOffsetY = offsetY;
+            }
+            function onDrag(e) {
+                if (!isDragging) return;
+                if (e.cancelable) e.preventDefault();
+                const cx = e.touches ? e.touches[0].clientX : e.clientX;
+                const cy = e.touches ? e.touches[0].clientY : e.clientY;
+                const dx = cx - dragStartX;
+                const dy = cy - dragStartY;
+                lastDragDist = Math.max(lastDragDist, Math.abs(dx) + Math.abs(dy));
+                const limX = Math.max(40, (window.innerWidth - MENU_W * currentScale) / 2 + 80);
+                const limY = Math.max(40, (window.innerHeight - MENU_H * currentScale) / 2 + 80);
+                offsetX = Math.max(-limX, Math.min(limX, startOffsetX + dx));
+                offsetY = Math.max(-limY, Math.min(limY, startOffsetY + dy));
+                applyTransform();
+            }
+            function endDrag() {
+                isDragging = false;
+            }
+
+            contentHeader.addEventListener('mousedown', startDrag);
+            contentHeader.addEventListener('touchstart', startDrag, { passive: true });
+            window.addEventListener('mousemove', onDrag);
+            window.addEventListener('touchmove', onDrag, { passive: false });
+            window.addEventListener('mouseup', endDrag);
+            window.addEventListener('touchend', endDrag);
+            window.addEventListener('touchcancel', endDrag);
+
+            /* ================= Responsive scaling on resize / rotation ================= */
+            window.addEventListener('resize', function () {
+                fitToScreen(true);
+                resizeParticleCanvas();
+            });
+            window.addEventListener('orientationchange', function () {
+                setTimeout(function () {
+                    fitToScreen(true);
+                    resizeParticleCanvas();
+                }, 150);
+            });
+
+            /* ================= Initialize ================= */
+            loadState();
+            buildSwatches();
+            syncThemeColor();
+            syncLanguage();
+            syncTargetBoneWarn();
+            syncSliders();
+            fitToScreen(true);
+            applyFxClasses();
+            renderSlots();
+            updateKbLabel();
+            initParticles();
+            if (statRes) statRes.textContent = window.innerWidth + ' × ' + window.innerHeight;
+            try { loginPassword.focus(); } catch (e) {}
+            requestAnimationFrame(masterLoop);
+        })();
+
+    </script>
+</body>
+</html>
